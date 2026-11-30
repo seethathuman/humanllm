@@ -1,101 +1,89 @@
 package model
 
 import (
-    "math/rand"
+	"fmt"
+	"math/rand"
 )
 
+// model.go: useful classes
+
 type Bias struct {
-    bias float64
+    Bias float64
+
+    // runtime
+    Gradient float64
 }
 
 type Weight struct {
-    weight float64
-    incomingNode *Node
-    outgoingNode *Node
+    Weight float64
+    IncomingNode *Node
+    OutgoingNode *Node
+
+    // runtime
+    Gradient float64
 }
 
 type Node struct {
-    bias *Bias
-    layer *Layer
-    transfer *TransferFunction // transfer function for incoming weights
-    incomingWeights []*Weight
-    outgoingWeights []*Weight
+    Bias *Bias
+    Layer *Layer
+    Transfer *TransferFunction // transfer function for incoming weights
+    IncomingWeights []*Weight
+    OutgoingWeights []*Weight
 
-    // runtime
-    value float64
-    delta float64
+    // runtime values
+    Value float64
+    Delta float64
 }
 
 type Layer struct {
-    nodes []*Node
-    incoming *Layer
-    outgoing *Layer
+    Nodes []*Node
+    Incoming *Layer
+    Outgoing *Layer
 }
 
 type Model struct {
-    layers []*Layer
-    nodes []*Node
-    weights []*Weight
+    Layers []*Layer
+    Nodes []*Node
+    Weights []*Weight
 }
 
 type TransferFunction struct {
-    transfer func(float64) float64
-    derivative func(float64) float64
-}
-
-func LeakyRelu(value float64) float64 {
-    if value > 0 {
-        return value * 1
-    }
-    return value * 0.1
-}
-
-func DerivativeLeakyRelu(value float64) float64 {
-    if value > 0 {
-        return 1
-    }
-    return 0.1
-}
-
-func NewLeakyRelu() *TransferFunction {
-    return &TransferFunction{LeakyRelu, DerivativeLeakyRelu}
+    Transfer func(float64) float64
+    Derivative func(float64) float64
 }
 
 func NewModel(nodeCounts []int, transfer *TransferFunction) *Model {
-    layers := []*Layer{}
     model := &Model{}
 
     var incomingLayer *Layer
-    for _, nodeCount := range nodeCounts {
-        // Nodes in this layer
-        nodes := []*Node{}
-
-        // Current layer
-        layer := &Layer{nodes, incomingLayer, nil}
+    // Populate Layer
+    for layerIndex, nodeCount := range nodeCounts {
+        layer := &Layer{[]*Node{}, incomingLayer, nil}
         if incomingLayer != nil {
-            incomingLayer.outgoing = layer
+            incomingLayer.Outgoing = layer
         }
 
         // Populate nodes
-        for range nodeCount {
-            bias := &Bias{rand.Float64()}
+        for nodeIndex := range nodeCount {
+            fmt.Printf("Creating Node (%d, %d)\n", layerIndex, nodeIndex)
+            bias := &Bias{rand.NormFloat64() * 0.2, 0}
             incoming := []*Weight{}
             node := &Node{bias, layer, transfer, incoming, []*Weight{}, 0, 0}
             if incomingLayer != nil {
                 // Populate incoming weights
-                for _, incomingNode := range incomingLayer.nodes {
-                    weight := &Weight{rand.Float64(), incomingNode, node}
-                    incomingNode.outgoingWeights = append(incomingNode.outgoingWeights, weight)
-                    node.incomingWeights = append(node.incomingWeights, weight)
+                for _, incomingNode := range incomingLayer.Nodes {
+                    weight := &Weight{rand.NormFloat64() * 0.2, incomingNode, node, 0}
+                    incomingNode.OutgoingWeights = append(incomingNode.OutgoingWeights, weight)
+                    node.IncomingWeights = append(node.IncomingWeights, weight)
+                    model.Weights = append(model.Weights, weight)
+                    fmt.Printf("Added weight: %f\n", weight.Weight)
                 }
             }
-            nodes = append(nodes, node)
+            layer.Nodes = append(layer.Nodes, node)
+            model.Nodes = append(model.Nodes, node)
         }
-
-        layers = append(layers, layer)
+        model.Layers = append(model.Layers, layer)
         incomingLayer = layer
     }
-
-    model.layers = layers
     return model
 }
