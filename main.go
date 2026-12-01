@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"log"
+	"time"
 
 	"github.com/ebitengine/debugui"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -18,7 +19,11 @@ type Game struct {
     layerCount int
     layers []int
     isTraining bool
+    trainTime time.Time
     iteration int
+    rate float64
+    coLorp bool
+    visualize func(*model.Model, model.Dataset, *ebiten.Image, *Game)
     loadedDataset model.Dataset
     loadedModel *model.Model
     lossHistory []float32
@@ -26,6 +31,19 @@ type Game struct {
 
 func (game *Game) ToggleTraining() {
     game.isTraining = !game.isTraining
+    game.trainTime = time.Now()
+    game.iteration = 0
+    for game.isTraining {
+        game.loadedModel.Train(game.loadedDataset.Subset(-1), game.rate)
+
+        game.iteration++
+        if game.iteration % 60 == 0 {
+            game.lossHistory = append(game.lossHistory, float32(game.loadedModel.DatasetLoss(game.loadedDataset)))
+        }
+        if len(game.lossHistory) > 3600 {
+            game.lossHistory = game.lossHistory[1:]
+        }
+    }
 }
 
 func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
@@ -41,28 +59,41 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                     })
                     context.Text(fmt.Sprintf(
                         "Loss ≈ %.4f",
-                        game.loadedModel.DatasetLoss(game.loadedDataset, -1)))
+                        game.loadedModel.DatasetLoss(game.loadedDataset)))
                 })
             context.Window(
                 "Gym",
                 image.Rect(0, 0, 150, 250),
                 func(layout debugui.ContainerLayout) {
                     context.Text("Layers")
-                    context.Slider(&game.layerCount, 2, 6, 1)
+                    layers := context.Slider(&game.layerCount, 2, 6, 1)
+                    layers.On(func() {
+                        for len(game.layers) < game.layerCount {game.layers = append(game.layers, 2)}
+                        for len(game.layers) > game.layerCount {game.layers = game.layers[:len(game.layers)-1]}
+                    })
                     context.Loop(len(game.layers), func(i int) {
                         context.NumberField(&game.layers[i], 1)
                     })
+                    create := context.Button("Create Model")
+                    create.On(func() {
+                        game.loadedModel = model.NewModel(game.layers, model.NewLeakyRelu())
+                    })
 
+                    context.Text("Learn Rate")
+                    context.SliderF(&game.rate, 1e-5, 1e-2, 1e-5, 5)
                     var text string
                     if !game.isTraining {
                         text = "Start Training!!!"
                     } else {
                         context.Text(fmt.Sprintf(
-                            "currently training... \n(it. %d, %.2f/s)", game.iteration, ebiten.ActualTPS()))
+                            "currently training... \n(it. %d, %.2f/s) %.0fs",
+                            game.iteration,
+                            float64(game.iteration) / time.Now().Sub(game.trainTime).Seconds(),
+                            time.Now().Sub(game.trainTime).Seconds()))
                         text = "STOP (˶°ㅁ°) !!"
                     }
                     button := context.Button(text)
-                    button.On(game.ToggleTraining)
+                    button.On(func() { go game.ToggleTraining() })
                 })
         	context.Window(
         	    "Brain",
@@ -71,40 +102,33 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                     context.Text("Weights")
                     context.Loop(len(game.loadedModel.Weights), func(i int) {
                         weight := game.loadedModel.Weights[i]
-                        context.SliderF(&weight.Weight, -1, 1, 1e-100, 3)
+                        context.SliderF(&weight.Weight, -10, 10, 1e-100, 3)
                     })
                     context.Text("Bias")
                     context.Loop(len(game.loadedModel.Nodes), func(i int) {
                         node := game.loadedModel.Nodes[i]
-                        context.SliderF(&node.Bias.Bias, -1, 1, 1e-100, 3)
+                        context.SliderF(&node.Bias.Bias, -10, 10, 1e-100, 3)
                     })
         	    })
         	return nil
         });
 }
+
 func (game *Game) Update() error {
     _, err := game.UpdateConfig()
     if err != nil {
     	return err
     }
-    if game.isTraining {
-        game.iteration++
-        game.loadedModel.Train()
-
-        if game.iteration % 30 == 0 {
-            game.lossHistory = append(game.lossHistory, float32(game.loadedModel.DatasetLoss(game.loadedDataset, -1)))
-        }
-        if len(game.lossHistory) > 36000 {
-            game.lossHistory = game.lossHistory[1:]
-        }
-    }
     return nil
 }
 
 
-func visualize2D(model model.Model, dataset model.Dataset, screen *ebiten.Image) {
-    goodColor := color.RGBA{21,101,192,128}
-    badColor := color.RGBA{195, 58, 54, 128}
+func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
+    goodColor := color.RGBA{21,101,192,255}
+    badColor := color.RGBA{195, 58, 54, 255}
+
+    game.layers[0] = 2
+    game.layers[len(game.layers)-1] = 2
 
     const resolution = 4
     for x := range 800 / resolution {
@@ -125,14 +149,37 @@ func visualize2D(model model.Model, dataset model.Dataset, screen *ebiten.Image)
     for _, sample := range dataset {
         x, y := float32(sample.Input[0] * 800), float32(sample.Input[1] * 450)
         a, b := sample.Output[0], sample.Output[1]
-        col := coLorp(goodColor, badColor, a / (a + b))
-        vector.StrokeCircle(screen, x, y, 7, 1.5, color.White, false)
+
+        var col color.Color
+
+        if game.coLorp {
+            col = coLorp(goodColor, badColor, a / (a + b))
+        } else {
+            if a > b {
+                col = goodColor
+            } else {
+                col = badColor
+            }
+        }
+
+        output := model.Compute(sample.Input)
+
         vector.FillCircle(screen, x, y, 7, col, false)
+        if ((output[0] > output[1] && sample.Output[0] > sample.Output[1]) ||
+            (output[0] < output[1] && sample.Output[0] < sample.Output[1])){
+            vector.StrokeCircle(screen, x, y, 7, 1.5, goodColor, false)
+        } else {
+            vector.StrokeCircle(screen, x, y, 7, 1.5, badColor, false)
+        }
     }
 }
 
 func (game *Game) Draw(screen *ebiten.Image) {
-    visualize2D(*game.loadedModel, game.loadedDataset, screen)
+    if game.visualize != nil {
+        game.visualize(game.loadedModel, game.loadedDataset, screen, game)
+    } else {
+
+    }
     game.debugui.Draw(screen)
 }
 
@@ -147,6 +194,9 @@ func main() {
         log.Fatalf("could not load dataset: %v", err)
     }
     game := &Game{}
+
+    game.visualize = visualize2D
+    game.coLorp = false
 
     game.layers = []int{2,2,2}
     game.layerCount = len(game.layers)
