@@ -25,9 +25,9 @@ func (node *Node) Compute() float64 {
 
 func (layer *Layer) Compute() []float64 {
     // compute all nodes for a given layer
-    results := []float64{}
-    for _, node := range layer.Nodes {
-        results = append(results, node.Compute())
+    results := make([]float64, len(layer.Nodes))
+    for index, node := range layer.Nodes {
+        results[index] = node.Compute()
     }
     return results
 }
