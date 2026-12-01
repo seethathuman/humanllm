@@ -3,14 +3,12 @@ package main
 import (
 	"fmt"
 	"image"
-	"image/color"
 	"log"
 	"time"
 
 	"github.com/ebitengine/debugui"
 	"github.com/hajimehoshi/ebiten/v2"
 	_ "github.com/hajimehoshi/ebiten/v2/ebitenutil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/seethathuman/humanllm/model"
 )
 
@@ -22,8 +20,10 @@ type Game struct {
     trainTime time.Time
     iteration int
     rate float64
+    visualize int
     coLorp bool
-    visualize func(*model.Model, model.Dataset, *ebiten.Image, *Game)
+    nodeSize int
+    tick int
     loadedDataset model.Dataset
     loadedModel *model.Model
     lossHistory []float32
@@ -63,26 +63,25 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                 })
             context.Window(
                 "Gym",
-                image.Rect(0, 0, 150, 250),
+                image.Rect(500, 0, 650, 250),
                 func(layout debugui.ContainerLayout) {
-                    context.Text("Layers")
-                    layers := context.Slider(&game.layerCount, 2, 6, 1)
-                    layers.On(func() {
-                        for len(game.layers) < game.layerCount {game.layers = append(game.layers, 2)}
-                        for len(game.layers) > game.layerCount {game.layers = game.layers[:len(game.layers)-1]}
-                    })
-                    context.Loop(len(game.layers), func(i int) {
-                        context.NumberField(&game.layers[i], 1)
-                    })
-                    create := context.Button("Create Model")
-                    create.On(func() {
-                        game.loadedModel = model.NewModel(game.layers, model.NewLeakyRelu())
-                    })
-
                     context.Text("Learn Rate")
                     context.SliderF(&game.rate, 1e-5, 1e-2, 1e-5, 5)
                     var text string
                     if !game.isTraining {
+                        context.Text("Layers")
+                        layers := context.Slider(&game.layerCount, 2, 6, 1)
+                        layers.On(func() {
+                            for len(game.layers) < game.layerCount {game.layers = append(game.layers, 2)}
+                            for len(game.layers) > game.layerCount {game.layers = game.layers[:len(game.layers)-1]}
+                        })
+                        context.Loop(len(game.layers), func(i int) {
+                            context.NumberField(&game.layers[i], 1)
+                        })
+                        create := context.Button("Create Model")
+                        create.On(func() {
+                            game.loadedModel = model.NewModel(game.layers, model.NewLeakyRelu())
+                        })
                         text = "Start Training!!!"
                     } else {
                         context.Text(fmt.Sprintf(
@@ -95,9 +94,18 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                     button := context.Button(text)
                     button.On(func() { go game.ToggleTraining() })
                 })
+            context.Window(
+                "Visualize",
+                image.Rect(500, 250, 650, 550),
+                func(layout debugui.ContainerLayout) {
+                    context.Dropdown(&game.visualize, visualizationNames)
+                    context.Text("Network: Node Size")
+                    context.Slider(&game.nodeSize, 5, 20, 1)
+                    context.Checkbox(&game.coLorp, "2D: Blend colors")
+                })
         	context.Window(
         	    "Brain",
-        	    image.Rect(600, 0, 800, 450),
+        	    image.Rect(650, 0, 800, 450),
         	    func (layout debugui.ContainerLayout) {
                     context.Text("Weights")
                     context.Loop(len(game.loadedModel.Weights), func(i int) {
@@ -122,64 +130,13 @@ func (game *Game) Update() error {
     return nil
 }
 
-
-func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
-    goodColor := color.RGBA{21,101,192,255}
-    badColor := color.RGBA{195, 58, 54, 255}
-
-    game.layers[0] = 2
-    game.layers[len(game.layers)-1] = 2
-
-    const resolution = 4
-    for x := range 800 / resolution {
-        for y := range 450 / resolution {
-            outputs := model.Compute([]float64{float64(x) / (800 / resolution), float64(y) / (450 / resolution)})
-            a, b := outputs[0], outputs[1]
-            col := coLorp(goodColor, badColor, a / (a + b))
-            vector.FillRect(
-                screen,
-                float32(x * resolution),
-                float32(y * resolution),
-                resolution,
-                resolution,
-                col,
-                false)
-        }
-    }
-    for _, sample := range dataset {
-        x, y := float32(sample.Input[0] * 800), float32(sample.Input[1] * 450)
-        a, b := sample.Output[0], sample.Output[1]
-
-        var col color.Color
-
-        if game.coLorp {
-            col = coLorp(goodColor, badColor, a / (a + b))
-        } else {
-            if a > b {
-                col = goodColor
-            } else {
-                col = badColor
-            }
-        }
-
-        output := model.Compute(sample.Input)
-
-        vector.FillCircle(screen, x, y, 7, col, false)
-        if ((output[0] > output[1] && sample.Output[0] > sample.Output[1]) ||
-            (output[0] < output[1] && sample.Output[0] < sample.Output[1])){
-            vector.StrokeCircle(screen, x, y, 7, 1.5, goodColor, false)
-        } else {
-            vector.StrokeCircle(screen, x, y, 7, 1.5, badColor, false)
-        }
-    }
-}
-
 func (game *Game) Draw(screen *ebiten.Image) {
-    if game.visualize != nil {
-        game.visualize(game.loadedModel, game.loadedDataset, screen, game)
-    } else {
-
+    game.tick++
+    if game.tick % 2 == 0 {
+        return // max 30 fps
     }
+
+    visualizations[game.visualize](game.loadedModel, game.loadedDataset, screen, game)
     game.debugui.Draw(screen)
 }
 
@@ -195,7 +152,7 @@ func main() {
     }
     game := &Game{}
 
-    game.visualize = visualize2D
+    game.visualize = 0
     game.coLorp = false
 
     game.layers = []int{2,2,2}
@@ -206,6 +163,7 @@ func main() {
 
     ebiten.SetWindowSize(800, 450)
     ebiten.SetWindowTitle("humanml gui")
+    ebiten.SetScreenClearedEveryFrame(false)
 
     if err := ebiten.RunGame(game); err != nil {
         log.Fatal(err)

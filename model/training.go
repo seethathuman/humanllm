@@ -90,6 +90,7 @@ func (model *Model) ApplyGradients(rate float64) {
     }
 }
 
+
 // calculate derivative using forward finite difference
 func (model *Model) CalculateGradientsFD(data Dataset, epsilon float64) {
     originalCost := model.DatasetLoss(data)
