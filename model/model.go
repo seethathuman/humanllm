@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"math/rand"
+	"sync"
 )
 
 // model.go: useful classes
@@ -45,6 +46,7 @@ type Model struct {
     Layers []*Layer
     Nodes []*Node
     Weights []*Weight
+    mutex sync.Mutex
 }
 
 type TransferFunction struct {

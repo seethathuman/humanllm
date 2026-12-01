@@ -33,6 +33,7 @@ func (layer *Layer) Compute() []float64 {
 }
 
 func (model *Model) Compute(values []float64) []float64 {
+    model.mutex.Lock()
     // compute all nodes for a given layer
     var results []float64
 
@@ -44,6 +45,7 @@ func (model *Model) Compute(values []float64) []float64 {
             results = layer.Compute()
         }
     }
+    model.mutex.Unlock()
     return results
 }
 
