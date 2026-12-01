@@ -1,8 +1,8 @@
 package model
 
 import (
+	"log"
 	"math"
-	"math/rand"
 )
 
 // training.go: spicy stuff
@@ -51,7 +51,8 @@ func (model *Model) Compute(values []float64) []float64 {
    || |_ */
 func Loss(actual float64, expected float64) float64 {
     // square the difference to penalize big errors
-    return math.Pow(actual - expected, 2)
+    diff := actual - expected
+    return diff * diff
 }
 
 func (model *Model) SampleLoss(sample TrainingSample) float64 {
@@ -63,30 +64,55 @@ func (model *Model) SampleLoss(sample TrainingSample) float64 {
     return loss
 }
 
-func (model *Model) DatasetLoss(dataset Dataset, count int) float64 {
-    var disableRandom bool
-    if count < 0 || count >= len(dataset) {
-        count = len(dataset)
-        disableRandom = true
-    }
+func (model *Model) DatasetLoss(dataset Dataset) float64 {
     loss := 0.0
-    for index := range count {
-        var sample TrainingSample
-        if disableRandom {
-            sample = dataset[index]
-        } else {
-            sample = dataset[rand.Intn(len(dataset))]
-        }
+    for _, sample := range dataset {
         loss += model.SampleLoss(sample)
     }
-    return loss / float64(count)
+    if math.IsNaN(loss) {
+        model.PrintWeights()
+        model.PrintBiases()
+
+        log.Panicf("NaN! loss?")
+    }
+    return loss / float64(len(dataset))
 }
 
 // gradient descent
 func (model *Model) ApplyGradients(rate float64) {
-
+    for _, node := range model.Nodes {
+        node.Bias.Bias -= Clip(node.Bias.Gradient, 10) * rate
+    }
+    for _, weight := range model.Weights {
+        weight.Weight -= Clip(weight.Gradient, 10) * rate
+    }
 }
 
-func (model *Model) Train() {
+// calculate derivative using forward finite difference
+func (model *Model) CalculateGradientsFD(data Dataset, epsilon float64) {
+    originalCost := model.DatasetLoss(data)
+    for _, node := range model.Nodes {
+        if node.Layer.Incoming == nil {
+            continue // skip input biases
+        }
+        originalBias := node.Bias.Bias
+        node.Bias.Bias += epsilon
+        newCost := model.DatasetLoss(data)
+        costDelta := (newCost - originalCost) / epsilon
+        node.Bias.Gradient = costDelta
+        node.Bias.Bias = originalBias
+    }
+    for _, weight := range model.Weights {
+        originalWeight := weight.Weight
+        weight.Weight += epsilon
+        newCost := model.DatasetLoss(data)
+        costDelta := (newCost - originalCost) / epsilon
+        weight.Gradient = costDelta
+        weight.Weight = originalWeight
+    }
+}
 
+func (model *Model) Train(data Dataset, rate float64) {
+    model.CalculateGradientsFD(data, 1e-5)
+    model.ApplyGradients(rate)
 }
