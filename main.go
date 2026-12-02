@@ -123,8 +123,9 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                         })
                         create := context.Button("Create Model")
                         create.On(func() {
-                            for index, transfer := range game.transferIdx {
-                                game.transfers[index] = transfers[transfer]
+                            game.transfers = make([]*model.TransferFunction, 0)
+                            for _, transfer := range game.transferIdx {
+                                game.transfers = append(game.transfers, transfers[transfer])
                             }
                             game.loadedModel = model.NewModel(game.layers, game.transfers)
                         })
