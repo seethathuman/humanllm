@@ -1,7 +1,7 @@
 package model
 
 import (
-	"log"
+	_"log"
 	"math"
 	"slices"
 )
@@ -34,6 +34,7 @@ func (layer *Layer) Compute() []float64 {
 }
 
 func (model *Model) Compute(values []float64) []float64 {
+    if len(values) != len(model.Layers[0].Nodes) { return []float64{} }
     model.mutex.Lock()
     // compute all nodes for a given layer
     var results []float64
@@ -63,9 +64,10 @@ func LossDerivative(actual float64, expected float64) float64 {
 }
 
 func (model *Model) SampleLoss(sample TrainingSample) float64 {
+    if len(sample.Input) != len(model.Layers[0].Nodes) { return math.NaN() }
+    if len(sample.Output) != len(model.Layers[len(model.Layers)-1].Nodes) { return math.Inf(1) }
     result := model.Compute(sample.Input)
     loss := 0.0
-    if len(sample.Output) != len(result) { return -1 }
     for index, value := range result {
         loss += Loss(value, sample.Output[index])
     }
@@ -74,16 +76,16 @@ func (model *Model) SampleLoss(sample TrainingSample) float64 {
 
 func (model *Model) DatasetLoss(dataset Dataset) float64 {
     loss := 0.0
-    for _, sample := range dataset {
+    for _, sample := range dataset.Samples {
         loss += model.SampleLoss(sample)
     }
-    if math.IsNaN(loss) {
-        model.PrintWeights()
-        model.PrintBiases()
-
-        log.Panicf("NaN! loss?")
-    }
-    return loss / float64(len(dataset))
+//    if math.IsNaN(loss) {
+//        model.PrintWeights()
+//        model.PrintBiases()
+//
+//        log.Panicf("NaN! loss?")
+//    }
+    return loss / float64(len(dataset.Samples))
 }
 
 // reset gradients
@@ -138,8 +140,10 @@ func (model *Model) AccumulateGradients(sample TrainingSample, total float64) {
 
 func (model *Model) CalculateGradientsBP(data Dataset) {
     model.ResetGradients()
-    for _, sample := range data {
-        model.AccumulateGradients(sample, float64((len(data))))
+    for _, sample := range data.Samples {
+        if len(sample.Input) != len(model.Layers[0].Nodes) { return  }
+        if len(sample.Output) != len(model.Layers[len(model.Layers)-1].Nodes) { return }
+        model.AccumulateGradients(sample, float64((len(data.Samples))))
     }
 }
 

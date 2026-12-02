@@ -45,6 +45,24 @@ func NewSiLU() *TransferFunction {
 	return &TransferFunction{SiLU, DerivativeSiLU}
 }
 
+func ELU(value float64) float64 {
+	if value > 0 {
+        return value * 1
+    }
+    return value * (math.Exp(value) - 1)
+}
+
+func DerivativeELU(value float64) float64 {
+	if value > 0 {
+        return 1
+    }
+    return value * math.Exp(value)
+}
+
+func NewELU() *TransferFunction {
+	return &TransferFunction{ELU, DerivativeELU}
+}
+
 func Clip(value float64, clip float64) float64{
     return math.Max(math.Min(value, clip), -clip)
 }
