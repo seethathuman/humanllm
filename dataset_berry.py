@@ -7,7 +7,7 @@ for _ in range(200):
     a = random()
     b = random()
 
-    x = 0.0 + (a < 0.5 and b < 0.5)
+    x = 0.0 + (a**1.3 + (b+0.2)**5 > 0.6)
     y = 1.0 - x
 
     entry = {
