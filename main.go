@@ -47,6 +47,7 @@ type Game struct {
     transfers []*model.TransferFunction
     transferIdx []int
 
+    modelPath string
     datasetPath string
     loadedDataset model.Dataset
     loadedModel *model.Model
@@ -209,6 +210,13 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                     context.Text("==General==")
                     context.Text("FPS throttle⁻¹")
                     context.Slider(&game.fpsThrottle, 1, 30, 1)
+                    context.TextField(&game.modelPath)
+                    context.Button("Load").On(func() {
+                        game.loadedModel.LoadModel(game.modelPath)
+                    })
+                    context.Button("Load").On(func() {
+                        game.loadedModel.SaveModel(game.modelPath)
+                    })
                 })
         	context.Window(
         	    "Brain",
@@ -289,6 +297,8 @@ func main() {
     game.datasetPath = "dataset-samples/mnist.train.idx"
     game.loadedModel = model.NewModel(game.layers, game.transfers)
     game.loadedDataset, err = model.NewDataset(game.datasetPath)
+
+    game.modelPath = "model.hlm"
 
     if err != nil {
         log.Fatalf("could not load dataset: %v", err)

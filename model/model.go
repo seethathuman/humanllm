@@ -1,8 +1,12 @@
 package model
 
 import (
+	"encoding/binary"
 	"fmt"
+	"log"
+	"math"
 	"math/rand"
+	"os"
 	"sync"
 )
 
@@ -53,6 +57,55 @@ type Model struct {
 type TransferFunction struct {
     Transfer func(float64) float64
     Derivative func(float64) float64
+}
+
+func (model *Model) SaveModel(path string) error {
+    log.Println("functionsa is calleda")
+    var data []byte
+    binary.BigEndian.AppendUint32(data, uint32(len(model.Nodes)))
+    binary.BigEndian.AppendUint32(data, uint32(len(model.Weights)))
+
+    for _, node := range model.Nodes {
+        bits := math.Float64bits(node.Bias.Bias)
+        binary.BigEndian.AppendUint64(data, bits)
+    }
+
+    for _, weights := range model.Weights {
+        bits := math.Float64bits(weights.Weight)
+        binary.BigEndian.AppendUint64(data, bits)
+    }
+    log.Println("finishesd buffers")
+    return os.WriteFile(path, data, 0777) // ooh... dangerous!!
+}
+
+func (model *Model) LoadModel(path string) error {
+    data, err := os.ReadFile(path)
+    if err != nil {
+        log.Println(err)
+        return err
+    }
+
+    nodeCount := binary.BigEndian.Uint32(data[0:4])
+    weightCount := binary.BigEndian.Uint32(data[4:8])
+
+    if int(nodeCount) != len(model.Nodes) || int(weightCount) != len(model.Weights) {
+        log.Println("could not load: model does not fit")
+        return os.ErrInvalid // tbd: better error
+    }
+
+    weightsOffset := 8
+    for index, node := range model.Nodes {
+        bits := binary.BigEndian.Uint64(data[8 + index * 8:8 + index * 8 + 8])
+        node.Bias.Bias = math.Float64frombits(bits)
+        weightsOffset += 8
+    }
+
+    for index, weight := range model.Weights {
+        bits := binary.BigEndian.Uint64(data[weightsOffset + index * 8:weightsOffset + index * 8 + 8])
+        weight.Weight = math.Float64frombits(bits)
+    }
+    log.Println("loaded model!!!!!!!!11!")
+    return nil
 }
 
 func NewModel(nodeCounts []int, transfers []*TransferFunction) *Model {
