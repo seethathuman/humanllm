@@ -60,8 +60,9 @@ type TransferFunction struct {
 }
 
 func (model *Model) SaveModel(path string) error {
-    log.Println("functionsa is calleda")
-    var data []byte
+    fmt.Printf("saving to %s\n", path)
+
+    data := make([]byte, 8 + len(model.Nodes) + len(model.Weights))
     binary.BigEndian.AppendUint32(data, uint32(len(model.Nodes)))
     binary.BigEndian.AppendUint32(data, uint32(len(model.Weights)))
 
@@ -74,8 +75,9 @@ func (model *Model) SaveModel(path string) error {
         bits := math.Float64bits(weights.Weight)
         binary.BigEndian.AppendUint64(data, bits)
     }
-    log.Println("finishesd buffers")
-    return os.WriteFile(path, data, 0777) // ooh... dangerous!!
+    err := os.WriteFile(path, data, 0777) // ooh... dangerous!!
+    fmt.Printf("finishesd writing buffers (%dB), err=%v\n",len(data),  err)
+    return err
 }
 
 func (model *Model) LoadModel(path string) error {
@@ -89,7 +91,11 @@ func (model *Model) LoadModel(path string) error {
     weightCount := binary.BigEndian.Uint32(data[4:8])
 
     if int(nodeCount) != len(model.Nodes) || int(weightCount) != len(model.Weights) {
-        log.Println("could not load: model does not fit")
+        log.Printf("could not load: model does not fit: (%d : %d) : (%d : %d)",
+            int(nodeCount),
+            len(model.Nodes),
+            int(weightCount),
+            len(model.Weights))
         return os.ErrInvalid // tbd: better error
     }
 
@@ -104,7 +110,7 @@ func (model *Model) LoadModel(path string) error {
         bits := binary.BigEndian.Uint64(data[weightsOffset + index * 8:weightsOffset + index * 8 + 8])
         weight.Weight = math.Float64frombits(bits)
     }
-    log.Println("loaded model!!!!!!!!11!")
+    fmt.Println("loaded model correctly!!!!!!!!11!")
     return nil
 }
 

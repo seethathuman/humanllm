@@ -214,7 +214,7 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                     context.Button("Load").On(func() {
                         game.loadedModel.LoadModel(game.modelPath)
                     })
-                    context.Button("Load").On(func() {
+                    context.Button("Save").On(func() {
                         game.loadedModel.SaveModel(game.modelPath)
                     })
                 })
