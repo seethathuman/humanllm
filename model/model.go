@@ -32,6 +32,7 @@ type Node struct {
     OutgoingWeights []*Weight
 
     // runtime values
+    Input float64
     Value float64
     Delta float64
 }
@@ -70,7 +71,7 @@ func NewModel(nodeCounts []int, transfer *TransferFunction) *Model {
             fmt.Printf("Creating Node (%d, %d)\n", layerIndex, nodeIndex)
             bias := &Bias{rand.NormFloat64() * 0.2, 0}
             incoming := []*Weight{}
-            node := &Node{bias, layer, transfer, incoming, []*Weight{}, 0, 0}
+            node := &Node{bias, layer, transfer, incoming, []*Weight{}, 0, 0, 0}
             if incomingLayer != nil {
                 // Populate incoming weights
                 for _, incomingNode := range incomingLayer.Nodes {

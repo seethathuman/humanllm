@@ -3,6 +3,7 @@ package model
 import (
 	"log"
 	"math"
+	"slices"
 )
 
 // training.go: spicy stuff
@@ -15,11 +16,11 @@ func (layer *Layer) SetValues(values []float64) {
 
 func (node *Node) Compute() float64 {
     // node value = activate(incoming node values * weight + bias)
-    node.Value = node.Bias.Bias
+    node.Input = node.Bias.Bias
     for _, weight := range node.IncomingWeights {
-        node.Value += weight.IncomingNode.Value * weight.Weight
+        node.Input += weight.IncomingNode.Value * weight.Weight
     }
-    node.Value = node.Transfer.Transfer(node.Value)
+    node.Value = node.Transfer.Transfer(node.Input)
     return node.Value
 }
 
@@ -57,9 +58,14 @@ func Loss(actual float64, expected float64) float64 {
     return diff * diff
 }
 
+func LossDerivative(actual float64, expected float64) float64 {
+    return 2 * (actual - expected)
+}
+
 func (model *Model) SampleLoss(sample TrainingSample) float64 {
     result := model.Compute(sample.Input)
     loss := 0.0
+    if len(sample.Output) != len(result) { return -1 }
     for index, value := range result {
         loss += Loss(value, sample.Output[index])
     }
@@ -80,18 +86,64 @@ func (model *Model) DatasetLoss(dataset Dataset) float64 {
     return loss / float64(len(dataset))
 }
 
-// gradient descent
-func (model *Model) ApplyGradients(rate float64) {
-    for _, node := range model.Nodes {
-        node.Bias.Bias -= Clip(node.Bias.Gradient, 10) * rate
-    }
+// reset gradients
+func (model *Model) ResetGradients() {
     for _, weight := range model.Weights {
-        weight.Weight -= Clip(weight.Gradient, 10) * rate
+        weight.Gradient = 0
+    }
+    for _, node := range model.Nodes {
+        node.Bias.Gradient = 0
     }
 }
 
+// calculate partial derivatives used in backpropogation
+func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
+    model.Compute(sample.Input)
+    model.mutex.Lock()
+    // output layer deltas
+    for index, node := range model.Layers[len(model.Layers)-1].Nodes {
+        costDerivative := LossDerivative(node.Value, sample.Output[index])
+        activationDerivative := node.Transfer.Derivative(node.Input)
 
-// calculate derivative using forward finite difference
+        node.Delta = activationDerivative * costDerivative
+    }
+    // hidden layers: propogate deltas backwards
+    for _, layer := range slices.Backward(model.Layers[1:len(model.Layers)-1]) {
+        for _, node := range layer.Nodes {
+            // delta = sum of outgoing weights * outgoing node deltas
+            node.Delta = 0
+            for _, weight := range node.OutgoingWeights {
+                node.Delta += weight.OutgoingNode.Delta * weight.Weight
+            }
+            node.Delta *= node.Transfer.Derivative(node.Input)
+        }
+    }
+
+    model.mutex.Unlock()
+}
+
+// calculate derivatives using the chain rule, accumulate for averaging across many training samples
+func (model *Model) AccumulateGradients(sample TrainingSample, total float64) {
+    model.SampleCalculateDeltas(sample)
+
+    for _, weight := range model.Weights {
+        costDerivative := weight.IncomingNode.Value * weight.OutgoingNode.Delta
+        weight.Gradient += costDerivative / total
+    }
+    for _, node := range model.Nodes {
+        costDerivative := node.Delta
+        node.Bias.Gradient += costDerivative / total
+    }
+}
+
+func (model *Model) CalculateGradientsBP(data Dataset) {
+    model.ResetGradients()
+    for _, sample := range data {
+        model.AccumulateGradients(sample, float64((len(data))))
+    }
+}
+
+// calculate derivatives using forward finite difference
 func (model *Model) CalculateGradientsFD(data Dataset, epsilon float64) {
     originalCost := model.DatasetLoss(data)
     for _, node := range model.Nodes {
@@ -115,7 +167,17 @@ func (model *Model) CalculateGradientsFD(data Dataset, epsilon float64) {
     }
 }
 
+// gradient descent
+func (model *Model) ApplyGradients(rate float64) {
+    for _, node := range model.Nodes {
+        node.Bias.Bias -= Clip(node.Bias.Gradient, 10) * rate
+    }
+    for _, weight := range model.Weights {
+        weight.Weight -= Clip(weight.Gradient, 10) * rate
+    }
+}
+
 func (model *Model) Train(data Dataset, rate float64) {
-    model.CalculateGradientsFD(data, 1e-5)
+    model.CalculateGradientsBP(data)
     model.ApplyGradients(rate)
 }
