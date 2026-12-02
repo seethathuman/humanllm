@@ -25,6 +25,8 @@ type Game struct {
     coLorp bool
     resolution int
     canvas *ebiten.Image
+    lX float64
+    lY float64
     wrongSampleText string
     fpsThrottle int
 
@@ -108,17 +110,22 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                         context.Text("Layers")
                         layers := context.Slider(&game.layerCount, 2, 6, 1)
                         layers.On(func() {
-                            for len(game.layers) < game.layerCount {game.layers = append(game.layers, 2)}
-                            for len(game.layers) > game.layerCount {game.layers = game.layers[:len(game.layers)-1]}
+                            for len(game.layers) < game.layerCount {
+                                game.layers = append(game.layers, 2)
+                                game.transferIdx = append(game.transferIdx, 1)}
+                            for len(game.layers) > game.layerCount {
+                                game.layers = game.layers[:len(game.layers)-1]
+                                game.transferIdx = game.transferIdx[:len(game.transferIdx)-1]}
                         })
                         context.Loop(len(game.layers), func(i int) {
-                            context.Dropdown(&game.transferIdx[i], transferNames).On(func() {
-                                game.transfers[i] = transfers[game.transferIdx[i]]
-                            })
+                            context.Dropdown(&game.transferIdx[i], transferNames)
                             context.NumberField(&game.layers[i], 1)
                         })
                         create := context.Button("Create Model")
                         create.On(func() {
+                            for index, transfer := range game.transferIdx {
+                                game.transfers[index] = transfers[transfer]
+                            }
                             game.loadedModel = model.NewModel(game.layers, game.transfers)
                         })
                         text = "Start Training!!!"
@@ -228,7 +235,7 @@ func (game *Game) Update() error {
         game.debugUIEnabled = !game.debugUIEnabled
     }
     if inpututil.IsKeyJustPressed(ebiten.KeyC) {
-        game.canvas.Clear()
+        game.canvas.Fill(color.Black)
     }
     return nil
 }
@@ -257,7 +264,7 @@ func main() {
 
     game.visualize = 0
     game.coLorp = false
-    game.fpsThrottle = 2
+    game.fpsThrottle = 1
     game.resolution = 8
     game.wrongSampleText = "Find bad example"
 

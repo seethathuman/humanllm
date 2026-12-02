@@ -173,15 +173,54 @@ func visualizeMNIST(model *model.Model, dataset model.Dataset, screen *ebiten.Im
 
     screen.Fill(color.RGBA{9, 31, 71, 255})
 
-    if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
-        mX, mY := ebiten.CursorPositionF()
-        x := (mX - 50) * (28.0 / 500)
-        y := (mY - 50) * (28.0 / 500)
-        vector.FillCircle(game.canvas, float32(x), float32(y), 1, color.White, true)
+    mX, mY := ebiten.CursorPositionF()
+    x := (mX - 50) * (28.0 / 500)
+    y := (mY - 50) * (28.0 / 500)
+    if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) && (0 < x && x < 28 && 0 < y && y < 28){
+        if math.IsNaN(game.lX) || math.IsNaN(game.lY) {
+            game.lX, game.lY = x, y
+        }
+        vector.StrokeLine(
+            game.canvas,
+            float32(x),
+            float32(y),
+            float32(game.lX),
+            float32(game.lY),
+            1,
+            color.White,
+            true)
+        game.lX, game.lY = x, y
+    } else {
+        game.lX = math.NaN()
+        game.lY = math.NaN()
     }
 
     op := ebiten.DrawImageOptions{}
     op.GeoM.Scale(500 / 28, 500 / 28)
     op.GeoM.Translate(50, 50)
     screen.DrawImage(game.canvas, &op)
+
+    debugDisplayChoices(game.canvas, model, screen, 10)
+}
+
+func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten.Image, choices int) {
+        data := make([]byte, 28 * 28 * 4)
+        image.ReadPixels(data)
+        sample := image2sample(data)
+
+        results := model.Compute(sample.Input)
+
+        for index, result := range results {
+            ebitenutil.DebugPrintAt(screen, fmt.Sprintf(
+                "%d : %.2f%%",
+                index,
+                result), 550, (500 / choices) * index + 50)
+        }
+}
+func image2sample(data []byte) model.TrainingSample {
+    var sample model.TrainingSample
+    for i := 0; i < len(data) / 4; i++ {
+        sample.Input = append(sample.Input, float64(data[i]) / 255)
+    }
+    return sample
 }
