@@ -59,7 +59,7 @@ func lineGraph(data []float32, screen *ebiten.Image) {
         x := (float32(i) / float32(len(data))) * float32(width)
         y := (1 - (value / high)) * float32(height)
         
-        vector.StrokeLine(screen, lastX + ox, lastY + oy, x + ox, y + oy, 2, strokeColor, true)
+        vector.StrokeLine(screen, lastX + ox, lastY + oy, x + ox, y + oy, 2, strokeColor, false)
         lastX = x
         lastY = y
     }
@@ -77,18 +77,18 @@ func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.
     negWeightColor := color.RGBA{233, 180, 142, 255}
     bgColor := color.RGBA{236, 199, 251, 255}
     screen.Fill(bgColor)
-    const padX = 50
-    const padY = 50
+    const padX = 100
+    const padY = 100
     for layerIndex, layer := range model.Layers {
         for nodeIndex, node := range layer.Nodes {
             // for each layer: x = (((width - pad) / layers) * layerIdx) + (pad / 2)
             // for each node: y = (((height - pad) / nodes) * nodeIdx) + (pad / 2)
-            x := (((650 - padX) / len(model.Layers)) * layerIndex) + (padX / 2)
-            y := (((450 - padY) / len(node.Layer.Nodes)) * nodeIndex) + (padY / 2) + (((450 - padY) / len(node.Layer.Nodes))) / 2
+            x := (((1200 - padX) / len(model.Layers)) * layerIndex) + (padX / 2)
+            y := (((600 - padY) / len(node.Layer.Nodes)) * nodeIndex) + (padY / 2) + (((600 - padY) / len(node.Layer.Nodes))) / 2
 
             for nodeIndex1, weight := range node.OutgoingWeights {
-                x1 := (((650 - padX) / len(model.Layers)) * (layerIndex + 1)) + (padX / 2)
-                y1 := (((450 - padY) / len(weight.OutgoingNode.Layer.Nodes)) * nodeIndex1) + (padY / 2) + (((450 - padY) / len(weight.OutgoingNode.Layer.Nodes))) / 2
+                x1 := (((1200 - padX) / len(model.Layers)) * (layerIndex + 1)) + (padX / 2)
+                y1 := (((600 - padY) / len(weight.OutgoingNode.Layer.Nodes)) * nodeIndex1) + (padY / 2) + (((600 - padY) / len(weight.OutgoingNode.Layer.Nodes))) / 2
 
                 col := weightColor
                 if weight.Weight < 0 {
@@ -120,6 +120,17 @@ func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.
     }
 }
 
+func softMax(inputs []float64) []float64 {
+    sum := 0.0
+    for _, input := range inputs {
+        sum += math.Exp(input)
+    }
+    for index, input := range inputs {
+        inputs[index] = math.Exp(input) / sum
+    }
+    return inputs
+}
+
 func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
     // visualizer for networks with 2 input nodes and 2 output nodes
     goodColor := color.RGBA{21,101,192,255}
@@ -128,10 +139,10 @@ func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image
     game.layers[0] = 2
     game.layers[len(game.layers)-1] = 2
 
-    const resolution = 8
-    for x := range 800 / resolution {
-        for y := range 450 / resolution {
-            outputs := model.Compute([]float64{float64(x) / (800 / resolution), float64(y) / (450 / resolution)})
+    resolution := game.resolution
+    for x := range 1200 / resolution {
+        for y := range 600 / resolution {
+            outputs := softMax(model.Compute([]float64{float64(x * resolution) / 1200, float64(y * resolution) / 600}))
             a, b := outputs[0], outputs[1]
             var col color.Color
             if game.coLorp {
@@ -147,14 +158,14 @@ func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image
                 screen,
                 float32(x * resolution),
                 float32(y * resolution),
-                resolution,
-                resolution,
+                float32(resolution),
+                float32(resolution),
                 col,
                 false)
         }
     }
     for _, sample := range dataset {
-        x, y := float32(sample.Input[0] * 800), float32(sample.Input[1] * 450)
+        x, y := float32(sample.Input[0] * 1200), float32(sample.Input[1] * 600)
         a, b := sample.Output[0], sample.Output[1]
 
         var col color.Color
@@ -167,13 +178,13 @@ func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image
 
         output := model.Compute(sample.Input)
 
-        vector.FillCircle(screen, x, y, 7, col, false)
-        if ((output[0] > output[1] && sample.Output[0] > sample.Output[1]) ||
-            (output[0] < output[1] && sample.Output[0] < sample.Output[1])){
-            vector.StrokeCircle(screen, x, y, 7, 1.5, goodColor, false)
+        vector.FillCircle(screen, x, y, 9, color.White, true)
+        if (output[0] > output[1]){
+            vector.FillCircle(screen, x, y, 8, goodColor, true)
         } else {
-            vector.StrokeCircle(screen, x, y, 7, 1.5, badColor, false)
+            vector.FillCircle(screen, x, y, 8, badColor, true)
         }
+        vector.FillCircle(screen, x, y, 5, col, true)
     }
 }
 

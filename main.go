@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"math"
 	"time"
 
 	"github.com/ebitengine/debugui"
@@ -20,9 +21,15 @@ type Game struct {
     trainTime time.Time
     iteration int
     rate float64
+    rateL float64
+
     visualize int
     coLorp bool
     nodeSize int
+    resolution int
+    fpsThrottle int
+    datasetPath string
+
     tick int
     loadedDataset model.Dataset
     loadedModel *model.Model
@@ -34,13 +41,13 @@ func (game *Game) ToggleTraining() {
     game.trainTime = time.Now()
     game.iteration = 0
     for game.isTraining {
-        game.loadedModel.Train(game.loadedDataset.Subset(-1), game.rate)
+        game.loadedModel.Train(game.loadedDataset.Subset(100), game.rate)
 
         game.iteration++
-        if game.iteration % 60 == 0 {
+        if game.iteration % 500 == 0 {
             game.lossHistory = append(game.lossHistory, float32(game.loadedModel.DatasetLoss(game.loadedDataset)))
         }
-        if len(game.lossHistory) > 3600 {
+        if len(game.lossHistory) > 50000 {
             game.lossHistory = game.lossHistory[1:]
         }
     }
@@ -52,7 +59,7 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
             // update callback, build windows
             context.Window(
                 "Report Card",
-                image.Rect(150, 0, 500, 100),
+                image.Rect(450, 0, 900, 100),
                 func(layout debugui.ContainerLayout) {
                     context.DrawOnlyWidget(func(screen *ebiten.Image) {
                         lineGraph(game.lossHistory, screen)
@@ -63,10 +70,12 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                 })
             context.Window(
                 "Gym",
-                image.Rect(500, 0, 650, 250),
+                image.Rect(900, 0, 1100, 300),
                 func(layout debugui.ContainerLayout) {
-                    context.Text("Learn Rate")
-                    context.SliderF(&game.rate, 1e-5, 1e-2, 1e-5, 5)
+                    context.Text(fmt.Sprintf("Learn Rate=%.5f", game.rate))
+                    context.SliderF(&game.rateL, -5, 0, 1e-10, 0).On(func() {
+                        game.rate = math.Pow(10, game.rateL)
+                    })
                     var text string
                     if !game.isTraining {
                         context.Text("Layers")
@@ -85,7 +94,7 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                         text = "Start Training!!!"
                     } else {
                         context.Text(fmt.Sprintf(
-                            "currently training... \n(it. %d, %.2f/s) %.0fs",
+                            "training...\nit.%d\n%.2f/s\n%.0fs",
                             game.iteration,
                             float64(game.iteration) / time.Now().Sub(game.trainTime).Seconds(),
                             time.Now().Sub(game.trainTime).Seconds()))
@@ -96,16 +105,34 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                 })
             context.Window(
                 "Visualize",
-                image.Rect(500, 250, 650, 550),
+                image.Rect(900, 300, 1100, 600),
                 func(layout debugui.ContainerLayout) {
                     context.Dropdown(&game.visualize, visualizationNames)
-                    context.Text("Network: Node Size")
-                    context.Slider(&game.nodeSize, 5, 20, 1)
-                    context.Checkbox(&game.coLorp, "2D: Blend colors")
+                    context.TextField(&game.datasetPath).On(func() {
+                        var err error
+                        game.loadedDataset, err = model.NewDataset(game.datasetPath)
+                        if err != nil {
+                            log.Printf("could not load dataset: %v", err)
+                            game.datasetPath += " (invalid)"
+                        }
+                        fmt.Printf("loaded dataset %s\n", game.datasetPath)
+                    })
+                    context.Text("Network")
+                    context.Text("Scale factor")
+                    context.Slider(&game.nodeSize, 1, 20, 1)
+
+                    context.Text("2D")
+                    context.Checkbox(&game.coLorp, "Blend colors")
+                    context.Text("Resolution⁻¹")
+                    context.Slider(&game.resolution, 1, 16, 1)
+
+                    context.Text("General")
+                    context.Text("FPS throttle⁻¹")
+                    context.Slider(&game.fpsThrottle, 1, 30, 1)
                 })
         	context.Window(
         	    "Brain",
-        	    image.Rect(650, 0, 800, 450),
+        	    image.Rect(1100, 0, 1200, 600),
         	    func (layout debugui.ContainerLayout) {
                     context.Text("Weights")
                     context.Loop(len(game.loadedModel.Weights), func(i int) {
@@ -132,36 +159,37 @@ func (game *Game) Update() error {
 
 func (game *Game) Draw(screen *ebiten.Image) {
     game.tick++
-    if game.tick % 2 == 0 {
-        return // max 30 fps
+    if game.tick % game.fpsThrottle == 0 {
+        visualizations[game.visualize](game.loadedModel, game.loadedDataset, screen, game)
     }
-
-    visualizations[game.visualize](game.loadedModel, game.loadedDataset, screen, game)
     game.debugui.Draw(screen)
 }
 
 func (game *Game) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight int) {
-    return 800, 450
+    return 1200, 600
 }
 
 func main() {
     var err error
 
-    if err != nil {
-        log.Fatalf("could not load dataset: %v", err)
-    }
     game := &Game{}
 
     game.visualize = 0
     game.coLorp = false
+    game.fpsThrottle = 2
+    game.resolution = 8
 
     game.layers = []int{2,2,2}
     game.layerCount = len(game.layers)
 
+    game.datasetPath = "dataset_berry.json"
     game.loadedModel = model.NewModel(game.layers, model.NewLeakyRelu())
-    game.loadedDataset, err = model.NewDataset("dataset_berry.json")
+    game.loadedDataset, err = model.NewDataset(game.datasetPath)
+    if err != nil {
+        log.Fatalf("could not load dataset: %v", err)
+    }
 
-    ebiten.SetWindowSize(800, 450)
+    ebiten.SetWindowSize(1200, 600)
     ebiten.SetWindowTitle("humanml gui")
     ebiten.SetScreenClearedEveryFrame(false)
 
