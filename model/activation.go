@@ -33,6 +33,18 @@ func NewSigmoid() *TransferFunction {
 	return &TransferFunction{Sigmoid, DerivativeSigmoid}
 }
 
+func SiLU(value float64) float64 {
+	return value * Sigmoid(value)
+}
+
+func DerivativeSiLU(value float64) float64 {
+	return Sigmoid(value) * (1.0 + value - SiLU(value))
+}
+
+func NewSiLU() *TransferFunction {
+	return &TransferFunction{SiLU, DerivativeSiLU}
+}
+
 func Clip(value float64, clip float64) float64{
     return math.Max(math.Min(value, clip), -clip)
 }

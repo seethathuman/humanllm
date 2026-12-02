@@ -55,7 +55,7 @@ type TransferFunction struct {
     Derivative func(float64) float64
 }
 
-func NewModel(nodeCounts []int, transfer *TransferFunction) *Model {
+func NewModel(nodeCounts []int, transfers []*TransferFunction) *Model {
     model := &Model{}
 
     var incomingLayer *Layer
@@ -71,7 +71,7 @@ func NewModel(nodeCounts []int, transfer *TransferFunction) *Model {
             fmt.Printf("Creating Node (%d, %d)\n", layerIndex, nodeIndex)
             bias := &Bias{rand.NormFloat64() * 0.2, 0}
             incoming := []*Weight{}
-            node := &Node{bias, layer, transfer, incoming, []*Weight{}, 0, 0, 0}
+            node := &Node{bias, layer, transfers[layerIndex], incoming, []*Weight{}, 0, 0, 0}
             if incomingLayer != nil {
                 // Populate incoming weights
                 for _, incomingNode := range incomingLayer.Nodes {

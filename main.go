@@ -9,7 +9,9 @@ import (
 
 	"github.com/ebitengine/debugui"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	_ "github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/seethathuman/humanllm/model"
 )
 
@@ -29,6 +31,11 @@ type Game struct {
     resolution int
     fpsThrottle int
     datasetPath string
+
+    transfers []*model.TransferFunction
+    transferIdx []int
+
+    debugUIEnabled bool
 
     tick int
     loadedDataset model.Dataset
@@ -85,11 +92,14 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                             for len(game.layers) > game.layerCount {game.layers = game.layers[:len(game.layers)-1]}
                         })
                         context.Loop(len(game.layers), func(i int) {
+                            context.Dropdown(&game.transferIdx[i], transferNames).On(func() {
+                                game.transfers[i] = transfers[game.transferIdx[i]]
+                            })
                             context.NumberField(&game.layers[i], 1)
                         })
                         create := context.Button("Create Model")
                         create.On(func() {
-                            game.loadedModel = model.NewModel(game.layers, model.NewLeakyRelu())
+                            game.loadedModel = model.NewModel(game.layers, game.transfers)
                         })
                         text = "Start Training!!!"
                     } else {
@@ -154,6 +164,9 @@ func (game *Game) Update() error {
     if err != nil {
     	return err
     }
+    if inpututil.IsKeyJustPressed(ebiten.KeySpace) {
+        game.debugUIEnabled = !game.debugUIEnabled
+    }
     return nil
 }
 
@@ -162,7 +175,10 @@ func (game *Game) Draw(screen *ebiten.Image) {
     if game.tick % game.fpsThrottle == 0 {
         visualizations[game.visualize](game.loadedModel, game.loadedDataset, screen, game)
     }
-    game.debugui.Draw(screen)
+    if game.debugUIEnabled {
+        game.debugui.Draw(screen)
+        ebitenutil.DebugPrintAt(screen, "Space: Toggle UI", 0, 0)
+    }
 }
 
 func (game *Game) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight int) {
@@ -179,11 +195,19 @@ func main() {
     game.fpsThrottle = 2
     game.resolution = 8
 
+    game.rateL = -4
+    game.rate = math.Pow(10, game.rateL)
+
     game.layers = []int{2,2,2}
+    game.transferIdx = []int{2,2,1}
+
+    game.transfers = []*model.TransferFunction{model.NewSiLU(), model.NewSiLU(), model.NewSigmoid()}
     game.layerCount = len(game.layers)
 
+    game.debugUIEnabled = true
+
     game.datasetPath = "dataset_berry.json"
-    game.loadedModel = model.NewModel(game.layers, model.NewLeakyRelu())
+    game.loadedModel = model.NewModel(game.layers, game.transfers)
     game.loadedDataset, err = model.NewDataset(game.datasetPath)
     if err != nil {
         log.Fatalf("could not load dataset: %v", err)

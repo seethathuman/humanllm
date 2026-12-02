@@ -69,6 +69,9 @@ type visualizer func(model *model.Model, dataset model.Dataset, screen *ebiten.I
 var visualizations []visualizer = []visualizer{visualizeNetwork, visualize2D, visualizeNothing}
 var visualizationNames []string = []string{"Network", "2D", "None"}
 
+var transfers []*model.TransferFunction = []*model.TransferFunction{model.NewLeakyRelu(), model.NewSigmoid(), model.NewSiLU()}
+var transferNames []string = []string{"Leaky ReLU", "Sigmoid", "SiLU"}
+
 func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
     // visualize neural network
     nodeColor := color.RGBA{80, 100, 148, 255}
