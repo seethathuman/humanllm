@@ -62,18 +62,18 @@ type TransferFunction struct {
 func (model *Model) SaveModel(path string) error {
     fmt.Printf("saving to %s\n", path)
 
-    data := make([]byte, 8 + len(model.Nodes) + len(model.Weights))
-    binary.BigEndian.AppendUint32(data, uint32(len(model.Nodes)))
-    binary.BigEndian.AppendUint32(data, uint32(len(model.Weights)))
+    data := []byte{}
+    data = binary.BigEndian.AppendUint32(data, uint32(len(model.Nodes)))
+    data = binary.BigEndian.AppendUint32(data, uint32(len(model.Weights)))
 
     for _, node := range model.Nodes {
         bits := math.Float64bits(node.Bias.Bias)
-        binary.BigEndian.AppendUint64(data, bits)
+        data = binary.BigEndian.AppendUint64(data, bits)
     }
 
     for _, weights := range model.Weights {
         bits := math.Float64bits(weights.Weight)
-        binary.BigEndian.AppendUint64(data, bits)
+        data = binary.BigEndian.AppendUint64(data, bits)
     }
     err := os.WriteFile(path, data, 0777) // ooh... dangerous!!
     fmt.Printf("finishesd writing buffers (%dB), err=%v\n",len(data),  err)
