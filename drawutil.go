@@ -152,6 +152,10 @@ func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image
 
         output := model.Compute(sample.Input)
 
+        if len(output) < 2 {
+            return
+        }
+
         vector.FillCircle(screen, x, y, 9, color.White, true)
         if (output[0] > output[1]){
             vector.FillCircle(screen, x, y, 8, goodColor, true)
@@ -214,7 +218,7 @@ func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten
             ebitenutil.DebugPrintAt(screen, fmt.Sprintf(
                 "%d : %.2f%%",
                 index,
-                result), 550, (500 / choices) * index + 50)
+                result * 100), 550, (500 / choices) * index + 50)
         }
 }
 func image2sample(data []byte) model.TrainingSample {

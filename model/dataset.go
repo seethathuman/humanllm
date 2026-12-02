@@ -93,17 +93,23 @@ func NewDataset(path string) (Dataset, error) {
 }
 
 func (dataset Dataset) InjectNoise() Dataset {
-    var subset Dataset
-    subset.Samples = make([]TrainingSample, len(dataset.Samples))
+    var injectedSet Dataset
+
+    injectedSet.Samples = make([]TrainingSample, len(dataset.Samples))
 
 	for index, sample := range dataset.Samples {
+	     injectedInputs := make([]float64, len(sample.Input))
+	    injectedOutputs := make([]float64, len(sample.Output))
+	    copy(injectedInputs, sample.Input)
+	    copy(injectedOutputs, sample.Output)
+        injectedSample := TrainingSample{injectedInputs, injectedOutputs}
 	    for inputIndex, input := range sample.Input {
-	        sample.Input[inputIndex] = input + (rand.NormFloat64() / 10)
+	        injectedSample.Input[inputIndex] = input + (rand.NormFloat64() / 10)
 	    }
-		subset.Samples[index] = sample
+		injectedSet.Samples[index] = injectedSample
 	}
-    subset.Format = dataset.Format
-    return subset
+    injectedSet.Format = dataset.Format
+    return injectedSet
 }
 
 func (dataset Dataset) Subset(count int) Dataset {

@@ -67,10 +67,12 @@ func (game *Game) ToggleTraining() {
         game.iteration++
         if game.iteration % 500 == 0 {
             loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(150))
-            game.lossHistory = append(game.lossHistory, float32(loss))
-            if math.IsNaN(float64(loss)) || math.IsInf(loss, 1) {
+
+            if math.IsNaN(float64(loss)) || math.IsInf(loss, 0) {
                 game.isTraining = false
                 log.Println("stopping training: invalid loss!!!")
+            } else {
+                game.lossHistory = append(game.lossHistory, float32(loss))
             }
         }
         if len(game.lossHistory) > 50000 {
@@ -188,8 +190,8 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                         }
                         game.wrongSampleText = fmt.Sprintf(
                             "%.2f%% (%d/%d)",
-                            float64(len(wrongSamples)) / float64(len(game.loadedDataset.Samples)),
-                            wrongSamples,
+                            float64(len(wrongSamples)) / float64(len(game.loadedDataset.Samples)) * 100,
+                            len(wrongSamples),
                             len(game.loadedDataset.Samples))
                         sample := wrongSamples[0]
                         image := make([]byte, 784 * 4)
@@ -202,7 +204,7 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                         game.canvas.WritePixels(image)
                     })
                     context.Text("--None--")
-                    context.Slider(&game.tick, 0, game.tick, 1)
+                    context.Slider(&game.tick, 0, math.MaxInt32, 1)
 
                     context.Text("==General==")
                     context.Text("FPS throttle⁻¹")
