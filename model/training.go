@@ -34,8 +34,9 @@ func (layer *Layer) Compute() []float64 {
 }
 
 func (model *Model) Compute(values []float64) []float64 {
-    if len(values) != len(model.Layers[0].Nodes) { return []float64{} }
     model.mutex.Lock()
+    defer model.mutex.Unlock()
+    if len(values) != len(model.Layers[0].Nodes) { return []float64{} }
     // compute all nodes for a given layer
     var results []float64
 
@@ -47,7 +48,6 @@ func (model *Model) Compute(values []float64) []float64 {
             results = layer.Compute()
         }
     }
-    model.mutex.Unlock()
     return results
 }
 
@@ -102,6 +102,7 @@ func (model *Model) ResetGradients() {
 func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
     model.Compute(sample.Input)
     model.mutex.Lock()
+    defer model.mutex.Unlock()
     // output layer deltas
     for index, node := range model.Layers[len(model.Layers)-1].Nodes {
         costDerivative := LossDerivative(node.Value, sample.Output[index])
@@ -120,8 +121,6 @@ func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
             node.Delta *= node.Transfer.Derivative(node.Input)
         }
     }
-
-    model.mutex.Unlock()
 }
 
 // calculate derivatives using the chain rule, accumulate for averaging across many training samples
@@ -133,6 +132,9 @@ func (model *Model) AccumulateGradients(sample TrainingSample, total float64) {
         weight.Gradient += costDerivative / total
     }
     for _, node := range model.Nodes {
+        if node.Layer.Incoming == nil {
+            continue // skip input nodes
+        }
         costDerivative := node.Delta
         node.Bias.Gradient += costDerivative / total
     }

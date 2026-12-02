@@ -38,7 +38,8 @@ func SiLU(value float64) float64 {
 }
 
 func DerivativeSiLU(value float64) float64 {
-	return Sigmoid(value) * (1.0 + value - SiLU(value))
+    s := Sigmoid(value)
+	return s * (1.0 + value*(1.0-s))
 }
 
 func NewSiLU() *TransferFunction {
@@ -47,16 +48,16 @@ func NewSiLU() *TransferFunction {
 
 func ELU(value float64) float64 {
 	if value > 0 {
-        return value * 1
+        return value
     }
-    return value * (math.Exp(value) - 1)
+    return math.Exp(value) - 1
 }
 
 func DerivativeELU(value float64) float64 {
 	if value > 0 {
         return 1
     }
-    return value * math.Exp(value)
+    return math.Exp(value)
 }
 
 func NewELU() *TransferFunction {
@@ -64,5 +65,5 @@ func NewELU() *TransferFunction {
 }
 
 func Clip(value float64, clip float64) float64{
-    return math.Max(math.Min(value, clip), -clip)
+    return max(min(value, clip), -clip)
 }
