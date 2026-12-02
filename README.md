@@ -55,4 +55,6 @@ To start the GUI:
 humanllm
 ```
 
-### 
+### why is it so slow and terrible???
+
+humanllm: human's lousy learning machine
