@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"log"
 	"math"
 	"time"
@@ -17,42 +18,58 @@ import (
 
 type Game struct {
     debugui debugui.DebugUI
-    layerCount int
-    layers []int
+    debugUIEnabled bool
+
+    visualize int
+    nodeSize int
+    coLorp bool
+    resolution int
+    canvas *ebiten.Image
+    wrongSampleText string
+    fpsThrottle int
+
     isTraining bool
     trainTime time.Time
     iteration int
     rate float64
     rateL float64
 
-    visualize int
-    coLorp bool
-    nodeSize int
-    resolution int
-    fpsThrottle int
-    datasetPath string
+    tick int
+    lossHistory []float32
 
+    mnistRandom bool
+    batchSize int
+
+    layerCount int
+    layers []int
     transfers []*model.TransferFunction
     transferIdx []int
 
-    debugUIEnabled bool
-
-    tick int
+    datasetPath string
     loadedDataset model.Dataset
     loadedModel *model.Model
-    lossHistory []float32
 }
 
 func (game *Game) ToggleTraining() {
     game.isTraining = !game.isTraining
     game.trainTime = time.Now()
     game.iteration = 0
+
     for game.isTraining {
-        game.loadedModel.Train(game.loadedDataset.Subset(100), game.rate)
+        batch := game.loadedDataset.Subset(game.batchSize).InjectNoise()
+        if game.mnistRandom {
+            model.Augment(batch, 28, 28, model.DefaultAugment)
+        }
+        game.loadedModel.Train(batch, game.rate)
 
         game.iteration++
         if game.iteration % 500 == 0 {
-            game.lossHistory = append(game.lossHistory, float32(game.loadedModel.DatasetLoss(game.loadedDataset)))
+            loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(150))
+            game.lossHistory = append(game.lossHistory, float32(loss))
+            if math.IsNaN(float64(loss)) || math.IsInf(loss, 1) {
+                game.isTraining = false
+                log.Println("stopping training: invalid loss!!!")
+            }
         }
         if len(game.lossHistory) > 50000 {
             game.lossHistory = game.lossHistory[1:]
@@ -73,7 +90,7 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                     })
                     context.Text(fmt.Sprintf(
                         "Loss ≈ %.4f",
-                        game.loadedModel.DatasetLoss(game.loadedDataset)))
+                        game.lossHistory[len(game.lossHistory)-1]))
                 })
             context.Window(
                 "Gym",
@@ -83,6 +100,9 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                     context.SliderF(&game.rateL, -5, 0, 1e-10, 0).On(func() {
                         game.rate = math.Pow(10, game.rateL)
                     })
+                    context.Text("Batch size")
+                    context.Slider(&game.batchSize, 100, 1000, 1)
+                    context.Checkbox(&game.mnistRandom, "Transform images")
                     var text string
                     if !game.isTraining {
                         context.Text("Layers")
@@ -117,7 +137,6 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                 "Visualize",
                 image.Rect(900, 300, 1100, 600),
                 func(layout debugui.ContainerLayout) {
-                    context.Dropdown(&game.visualize, visualizationNames)
                     context.TextField(&game.datasetPath).On(func() {
                         var err error
                         game.loadedDataset, err = model.NewDataset(game.datasetPath)
@@ -127,16 +146,57 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                         }
                         fmt.Printf("loaded dataset %s\n", game.datasetPath)
                     })
-                    context.Text("Network")
+                    context.Dropdown(&game.visualize, visualizationNames)
+                    context.Text("--Network--")
                     context.Text("Scale factor")
                     context.Slider(&game.nodeSize, 1, 20, 1)
 
-                    context.Text("2D")
+                    context.Text("--2D--")
                     context.Checkbox(&game.coLorp, "Blend colors")
                     context.Text("Resolution⁻¹")
                     context.Slider(&game.resolution, 1, 16, 1)
 
-                    context.Text("General")
+                    context.Text("--Drawing--")
+                    context.Button(game.wrongSampleText).On(func() {
+                        if game.loadedDataset.Format != "idx" {
+                            game.wrongSampleText = "Not an image dataset"
+                            return
+                        }
+                        var wrongSamples []*model.TrainingSample
+                        for _, sample := range game.loadedDataset.Samples {
+                            results := game.loadedModel.Compute(sample.Input)
+                            if len(results) != 10 {
+                                // not an image model
+                                game.wrongSampleText = "Not an image model"
+                                return
+                            }
+                            if maxIndex(results) != maxIndex(sample.Output) {
+                                wrongSamples = append(wrongSamples, &sample)
+                            }
+                        }
+                        if len(wrongSamples) <= 0 {
+                            game.wrongSampleText = "100%"
+                            return
+                        }
+                        game.wrongSampleText = fmt.Sprintf(
+                            "%.2f%% (%d/%d)",
+                            float64(len(wrongSamples)) / float64(len(game.loadedDataset.Samples)),
+                            wrongSamples,
+                            len(game.loadedDataset.Samples))
+                        sample := wrongSamples[0]
+                        image := make([]byte, 784 * 4)
+                        for index, value := range sample.Input {
+                            image[index * 4 + 0] = byte(value * 255)
+                            image[index * 4 + 1] = byte(value * 255)
+                            image[index * 4 + 2] = byte(value * 255)
+                            image[index * 4 + 3] = 255
+                        }
+                        game.canvas.WritePixels(image)
+                    })
+                    context.Text("--None--")
+                    context.Slider(&game.tick, 0, game.tick, 1)
+
+                    context.Text("==General==")
                     context.Text("FPS throttle⁻¹")
                     context.Slider(&game.fpsThrottle, 1, 30, 1)
                 })
@@ -167,6 +227,9 @@ func (game *Game) Update() error {
     if inpututil.IsKeyJustPressed(ebiten.KeySpace) {
         game.debugUIEnabled = !game.debugUIEnabled
     }
+    if inpututil.IsKeyJustPressed(ebiten.KeyC) {
+        game.canvas.Clear()
+    }
     return nil
 }
 
@@ -190,11 +253,20 @@ func main() {
 
     game := &Game{}
 
+    game.debugUIEnabled = true
+
     game.visualize = 0
     game.coLorp = false
     game.fpsThrottle = 2
     game.resolution = 8
+    game.wrongSampleText = "Find bad example"
 
+    game.canvas = ebiten.NewImage(28, 28)
+    game.canvas.Fill(color.Black)
+
+    game.mnistRandom = true
+
+    game.lossHistory = make([]float32, 1)
     game.rateL = -4
     game.rate = math.Pow(10, game.rateL)
 
@@ -204,11 +276,10 @@ func main() {
     game.transfers = []*model.TransferFunction{model.NewSiLU(), model.NewSiLU(), model.NewSigmoid()}
     game.layerCount = len(game.layers)
 
-    game.debugUIEnabled = true
-
-    game.datasetPath = "dataset_berry.json"
+    game.datasetPath = "dataset-samples/mnist.train.idx"
     game.loadedModel = model.NewModel(game.layers, game.transfers)
     game.loadedDataset, err = model.NewDataset(game.datasetPath)
+
     if err != nil {
         log.Fatalf("could not load dataset: %v", err)
     }

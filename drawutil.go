@@ -12,24 +12,6 @@ import (
 	"github.com/seethathuman/humanllm/model"
 )
 
-func lerp8(a, b uint32, t float64) uint8 {
-	val := float64(a)*(1-t) + float64(b)*t
-	return uint8(uint32(math.Round(val)) >> 8)
-}
-
-func coLorp(a, b color.Color, t float64) color.Color {
-    t = math.Min(math.Max(t, 0), 1) // clamp
-    rA, gA, bA, aA := a.RGBA()
-    rB, gB, bB, aB := b.RGBA()
-
-    return color.RGBA{
-        lerp8(rA, rB, t),
-        lerp8(gA, gB, t),
-        lerp8(bA, bB, t),
-        lerp8(aA, aB, t),
-        }
-}
-
 func lineGraph(data []float32, screen *ebiten.Image) {
     axisColor := color.RGBA{9, 17, 55, 255}
     bgColor := color.RGBA{2, 1, 36,255}
@@ -66,11 +48,11 @@ func lineGraph(data []float32, screen *ebiten.Image) {
 }
 
 type visualizer func(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game)
-var visualizations []visualizer = []visualizer{visualizeNetwork, visualize2D, visualizeNothing}
-var visualizationNames []string = []string{"Network", "2D", "None"}
+var visualizations []visualizer = []visualizer{visualizeNetwork, visualize2D, visualizeMNIST, visualizeNothing}
+var visualizationNames []string = []string{"Network", "2D", "Drawing", "None"}
 
-var transfers []*model.TransferFunction = []*model.TransferFunction{model.NewLeakyRelu(), model.NewSigmoid(), model.NewSiLU()}
-var transferNames []string = []string{"Leaky ReLU", "Sigmoid", "SiLU"}
+var transfers []*model.TransferFunction = []*model.TransferFunction{model.NewLeakyRelu(), model.NewSigmoid(), model.NewSiLU(), model.NewELU()}
+var transferNames []string = []string{"Leaky ReLU", "Sigmoid", "SiLU", "ELU"}
 
 func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
     // visualize neural network
@@ -80,18 +62,18 @@ func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.
     negWeightColor := color.RGBA{233, 180, 142, 255}
     bgColor := color.RGBA{236, 199, 251, 255}
     screen.Fill(bgColor)
-    const padX = 100
-    const padY = 100
+    const padX = 100.0
+    const padY = 100.0
     for layerIndex, layer := range model.Layers {
         for nodeIndex, node := range layer.Nodes {
             // for each layer: x = (((width - pad) / layers) * layerIdx) + (pad / 2)
             // for each node: y = (((height - pad) / nodes) * nodeIdx) + (pad / 2)
-            x := (((1200 - padX) / len(model.Layers)) * layerIndex) + (padX / 2)
-            y := (((600 - padY) / len(node.Layer.Nodes)) * nodeIndex) + (padY / 2) + (((600 - padY) / len(node.Layer.Nodes))) / 2
+            x := (((1200.0 - padX) / float32(len(model.Layers))) * float32(layerIndex)) + (padX / 2.0)
+            y := (((600.0 - padY) / float32(len(node.Layer.Nodes))) * float32(nodeIndex)) + (padY / 2.0) + float32(((600.0 - padY) / len(node.Layer.Nodes))) / 2.0
 
             for nodeIndex1, weight := range node.OutgoingWeights {
-                x1 := (((1200 - padX) / len(model.Layers)) * (layerIndex + 1)) + (padX / 2)
-                y1 := (((600 - padY) / len(weight.OutgoingNode.Layer.Nodes)) * nodeIndex1) + (padY / 2) + (((600 - padY) / len(weight.OutgoingNode.Layer.Nodes))) / 2
+                x1 := (((1200.0 - padX) / float32(len(model.Layers))) * (float32(layerIndex) + 1.0)) + (padX / 2.0)
+                y1 := (((600.0 - padY) / float32(len(weight.OutgoingNode.Layer.Nodes))) * float32(nodeIndex1)) + (padY / 2.0) + (((600.0 - padY) / float32(len(weight.OutgoingNode.Layer.Nodes)))) / 2.0
 
                 col := weightColor
                 if weight.Weight < 0 {
@@ -115,23 +97,12 @@ func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.
                 screen,
                 float32(x),
                 float32(y),
-                float32(game.nodeSize) * float32(math.Abs(node.Bias.Bias) * 5),
+                float32(game.nodeSize) * float32(math.Abs(node.Bias.Bias) * 5.0),
                 col,
                 true)
-            ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%.2f", node.Bias.Bias), x, y)
+            ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%.2f", node.Bias.Bias), int(x), int(y))
         }
     }
-}
-
-func softMax(inputs []float64) []float64 {
-    sum := 0.0
-    for _, input := range inputs {
-        sum += math.Exp(input)
-    }
-    for index, input := range inputs {
-        inputs[index] = math.Exp(input) / sum
-    }
-    return inputs
 }
 
 func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
@@ -167,7 +138,7 @@ func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image
                 false)
         }
     }
-    for _, sample := range dataset {
+    for _, sample := range dataset.Samples {
         x, y := float32(sample.Input[0] * 1200), float32(sample.Input[1] * 600)
         a, b := sample.Output[0], sample.Output[1]
 
@@ -192,5 +163,25 @@ func visualize2D(model *model.Model, dataset model.Dataset, screen *ebiten.Image
 }
 
 func visualizeNothing(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
+    // do lots of nothing
+    vector.FillRect(screen, 0, 0, 1200, 600, color.RGBA{0,0,0,64}, false)
+}
 
+func visualizeMNIST(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
+    game.layers[0] = 784
+    game.layers[len(game.layers)-1] = 10
+
+    screen.Fill(color.RGBA{9, 31, 71, 255})
+
+    if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+        mX, mY := ebiten.CursorPositionF()
+        x := (mX - 50) * (28.0 / 500)
+        y := (mY - 50) * (28.0 / 500)
+        vector.FillCircle(game.canvas, float32(x), float32(y), 1, color.White, true)
+    }
+
+    op := ebiten.DrawImageOptions{}
+    op.GeoM.Scale(500 / 28, 500 / 28)
+    op.GeoM.Translate(50, 50)
+    screen.DrawImage(game.canvas, &op)
 }
