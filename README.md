@@ -55,6 +55,10 @@ To start the GUI:
 humanllm
 ```
 
-### why is it so slow and terrible???
+## Benchmarks
+
+batch 100, [100, 100] ELU: ~3.7 Iterations/s 
+
+## why is it so slow and terrible???
 
 humanllm: human's lousy learning machine

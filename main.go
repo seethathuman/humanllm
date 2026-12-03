@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
@@ -12,7 +13,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	_ "github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/examples/resources/fonts"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/seethathuman/humanllm/model"
 )
 
@@ -29,6 +32,9 @@ type Game struct {
     lY float64
     wrongSampleText string
     fpsThrottle int
+
+    fontSource *text.GoTextFaceSource
+    fontFace *text.GoTextFace
 
     isTraining bool
     trainTime time.Time
@@ -281,6 +287,14 @@ func main() {
 
     game.canvas = ebiten.NewImage(28, 28)
     game.canvas.Fill(color.Black)
+
+    game.fontSource, err = text.NewGoTextFaceSource(bytes.NewReader(fonts.MPlus1pRegular_ttf))
+    if err != nil { panic("bad font") }
+
+    game.fontFace = &text.GoTextFace{
+        Source: game.fontSource,
+        Size: 32,
+    }
 
     game.mnistRandom = true
 

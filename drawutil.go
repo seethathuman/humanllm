@@ -5,9 +5,11 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"sort"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/seethathuman/humanllm/model"
 )
@@ -204,21 +206,36 @@ func visualizeMNIST(model *model.Model, dataset model.Dataset, screen *ebiten.Im
     op.GeoM.Translate(50, 50)
     screen.DrawImage(game.canvas, &op)
 
-    debugDisplayChoices(game.canvas, model, screen, 10)
+    debugDisplayChoices(game.canvas, model, screen, 10, game.fontFace)
 }
 
-func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten.Image, choices int) {
+func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten.Image, choices int, font text.Face) {
         data := make([]byte, 28 * 28 * 4)
         image.ReadPixels(data)
         sample := image2sample(data)
 
         results := model.Compute(sample.Input)
 
-        for index, result := range results {
-            ebitenutil.DebugPrintAt(screen, fmt.Sprintf(
+        if len(results) < choices {
+            return
+        }
+
+        indexes := []int{}
+        for index := range choices {
+            indexes = append(indexes, index)
+        }
+
+        sort.Slice(indexes, func(i, j int) bool {
+            return results[i] < results[j]
+        })
+
+        for _, index := range indexes {
+            op := &text.DrawOptions{}
+            op.GeoM.Translate(550, float64((500 / choices) * index + 50))
+            text.Draw(screen, fmt.Sprintf(
                 "%d : %.2f%%",
                 index,
-                result * 100), 550, (500 / choices) * index + 50)
+                results[index] * 100), font, op)
         }
 }
 func image2sample(data []byte) model.TrainingSample {
