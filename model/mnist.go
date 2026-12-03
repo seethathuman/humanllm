@@ -14,24 +14,37 @@ type AugmentConfig struct {
 	MaxRotationDeg float64 // e.g., 15.0 for ±15 degrees
 	MaxShear       float64 // e.g., 0.2 for ±0.2 shear factor
 	MaxTranslatePx float64 // e.g., 2.0 for ±2.0 pixels shift
+	MinScale       float64 // e.g., 0.85 for 85% scale (0 defaults to 1.0)
+	MaxScale       float64 // e.g., 1.15 for 115% scale (0 defaults to 1.0)
 	NoiseStdDev    float64 // e.g., 0.05 for subtle pixel noise
 }
 
 var DefaultAugment = AugmentConfig{
-	MaxRotationDeg: 25,
-	MaxShear:       0.35,
+	MaxRotationDeg: 15,
+	MaxShear:       0.2,
 	MaxTranslatePx: 5.0,
-	NoiseStdDev:    0.05,
+	MinScale:       0.6,
+	MaxScale:       1.5,
+	NoiseStdDev:    0.035,
 }
 
 // Augment returns a new Dataset where every sample has random rotation,
-// shearing, translation, and Gaussian noise applied.
+// scaling, shearing, translation, and Gaussian noise applied.
 func Augment(src Dataset, rows, cols int, cfg AugmentConfig) Dataset {
 	if src.Format != "idx" {
 		return src
 	}
 	dst := make([]TrainingSample, len(src.Samples))
 	maxRad := cfg.MaxRotationDeg * math.Pi / 180.0
+
+	minScale := cfg.MinScale
+	maxScale := cfg.MaxScale
+	if minScale <= 0 {
+		minScale = 1.0
+	}
+	if maxScale <= 0 {
+		maxScale = 1.0
+	}
 
 	for i, sample := range src.Samples {
 		// Copy Output/Label slice so the new dataset doesn't share underlying memory
@@ -40,12 +53,13 @@ func Augment(src Dataset, rows, cols int, cfg AugmentConfig) Dataset {
 
 		// Pick random parameters for this specific sample
 		angle := (rand.Float64()*2 - 1) * maxRad
+		scale := minScale + rand.Float64()*(maxScale-minScale)
 		shearX := (rand.Float64()*2 - 1) * cfg.MaxShear
 		shearY := (rand.Float64()*2 - 1) * cfg.MaxShear
 		tx := (rand.Float64()*2 - 1) * cfg.MaxTranslatePx
 		ty := (rand.Float64()*2 - 1) * cfg.MaxTranslatePx
 
-		transformed := transformImage(sample.Input, rows, cols, angle, shearX, shearY, tx, ty)
+		transformed := transformImage(sample.Input, rows, cols, angle, scale, shearX, shearY, tx, ty)
 		noisy := addGaussianNoise(transformed, cfg.NoiseStdDev)
 
 		dst[i] = TrainingSample{
@@ -59,7 +73,7 @@ func Augment(src Dataset, rows, cols int, cfg AugmentConfig) Dataset {
 	}
 }
 
-func transformImage(img []float64, rows, cols int, angle, shearX, shearY, tx, ty float64) []float64 {
+func transformImage(img []float64, rows, cols int, angle, scale, shearX, shearY, tx, ty float64) []float64 {
 	out := make([]float64, rows*cols)
 
 	cx := float64(cols-1) / 2.0
@@ -68,13 +82,13 @@ func transformImage(img []float64, rows, cols int, angle, shearX, shearY, tx, ty
 	cosA := math.Cos(angle)
 	sinA := math.Sin(angle)
 
-	// Forward affine linear part M = Rotation * Shear:
-	// [ a  b ]   [ cosA  -sinA ] [   1     shearX ]
-	// [ c  d ] = [ sinA   cosA ] [ shearY    1    ]
-	a := cosA - sinA*shearY
-	b := cosA*shearX - sinA
-	c := sinA + cosA*shearY
-	d := sinA*shearX + cosA
+	// Forward affine linear part M = Scale * Rotation * Shear:
+	// [ a  b ]         [ cosA  -sinA ] [   1     shearX ]
+	// [ c  d ] = scale [ sinA   cosA ] [ shearY    1    ]
+	a := scale * (cosA - sinA*shearY)
+	b := scale * (cosA*shearX - sinA)
+	c := scale * (sinA + cosA*shearY)
+	d := scale * (sinA*shearX + cosA)
 
 	det := a*d - b*c
 	if math.Abs(det) < 1e-9 {
@@ -90,10 +104,10 @@ func transformImage(img []float64, rows, cols int, angle, shearX, shearY, tx, ty
 	invD := a * invDet
 
 	for y := range rows {
-		// Subtract translation (ty) before applying the inverse rotation/shear
+		// Subtract translation (ty) before applying the inverse rotation/scale/shear
 		dy := float64(y) - cy - ty
 		for x := range cols {
-			// Subtract translation (tx) before applying the inverse rotation/shear
+			// Subtract translation (tx) before applying the inverse rotation/scale/shear
 			dx := float64(x) - cx - tx
 
 			srcX := invA*dx + invB*dy + cx

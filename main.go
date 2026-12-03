@@ -313,7 +313,7 @@ func main() {
 
     game.fontFace = &text.GoTextFace{
         Source: game.fontSource,
-        Size: 32,
+        Size: 48,
     }
 
     game.mnistRandom = true

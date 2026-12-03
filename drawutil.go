@@ -232,9 +232,13 @@ func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten
         sort.Slice(indexes, func(i, j int) bool {
             return results[indexes[i]] < results[indexes[j]]
         })
-
+        
+        slices.Reverse(indexes)
+        
         for idx, index := range indexes {
+            scale := 0.2 + results[index] * 0.8
             op := &text.DrawOptions{}
+            op.GeoM.Scale(scale, scale)
             op.GeoM.Translate(550, float64((500 / choices) * idx + 50))
             text.Draw(screen, fmt.Sprintf(
                 "%d : %.2f%%",
