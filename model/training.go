@@ -1,9 +1,11 @@
 package model
 
 import (
-	_"log"
+	_ "log"
 	"math"
 	"slices"
+	"sync"
+	"sync/atomic"
 )
 
 // training.go: spicy stuff
@@ -22,6 +24,38 @@ func (node *Node) Compute() float64 {
     }
     node.Value = node.Layer.Transfer.Transfer(node.Input)
     return node.Value
+}
+
+func (layer *Layer) computeAsync(counter *atomic.Int32, wg *sync.WaitGroup, results []float64) {
+    defer wg.Done()
+    for {
+        index := counter.Add(- 1)
+        if index <= 0 { break } // no nodes left
+        
+        node := layer.Nodes[index]
+        node.Input = node.Bias.Bias
+        for _, weight := range node.IncomingWeights {
+            node.Input += weight.IncomingNode.Value * weight.Weight
+        }
+        node.Value = node.Layer.Transfer.Transfer(node.Input)
+        results[index] = node.Value
+    }
+}
+
+func (layer *Layer) ComputeAsync() []float64 {
+    // compute all nodes for a given layer
+    results := make([]float64, len(layer.Nodes))
+    
+    index := atomic.Int32{}
+    wg := &sync.WaitGroup{}
+    
+    index.Store(int32(len(layer.Nodes)))
+    wg.Add(16)
+    for range 16 {
+        go layer.computeAsync(&index, wg, results)
+    }
+    wg.Wait()
+    return results
 }
 
 func (layer *Layer) Compute() []float64 {
@@ -45,7 +79,7 @@ func (model *Model) Compute(values []float64) []float64 {
             // first layer does not have incoming weights to Compute
             layer.SetValues(values)
         } else {
-            results = layer.Compute()
+            results = layer.ComputeAsync()
         }
     }
     return results
