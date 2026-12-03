@@ -224,7 +224,7 @@ func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten
 func image2sample(data []byte) model.TrainingSample {
     var sample model.TrainingSample
     for i := 0; i < len(data) / 4; i++ {
-        sample.Input = append(sample.Input, float64(data[i]) / 255)
+        sample.Input = append(sample.Input, float64(data[i * 4]) / 255)
     }
     return sample
 }

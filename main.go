@@ -191,7 +191,7 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                         }
                         game.wrongSampleText = fmt.Sprintf(
                             "%.2f%% (%d/%d)",
-                            float64(len(wrongSamples)) / float64(len(game.loadedDataset.Samples)) * 100,
+                            (float64(len(wrongSamples)) / float64(len(game.loadedDataset.Samples))) * 100,
                             len(wrongSamples),
                             len(game.loadedDataset.Samples))
                         sample := wrongSamples[0]
