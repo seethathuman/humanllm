@@ -227,7 +227,7 @@ func (model *Model) ApplyGradients(rate float64) {
     }
     for _, weight := range model.Weights {
         // add weight decay to reduce overfitting
-        weight.Weight -= (Clip(weight.Gradient, 10) + 5e-3 * weight.Weight) * rate
+        weight.Weight -= (Clip(weight.Gradient, 10) + 1e-3 * weight.Weight) * rate
     }
 }
 

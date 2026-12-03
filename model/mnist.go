@@ -13,21 +13,23 @@ import (
 type AugmentConfig struct {
 	MaxRotationDeg float64 // e.g., 15.0 for ±15 degrees
 	MaxShear       float64 // e.g., 0.2 for ±0.2 shear factor
+	MaxTranslatePx float64 // e.g., 2.0 for ±2.0 pixels shift
 	NoiseStdDev    float64 // e.g., 0.05 for subtle pixel noise
 }
 
 var DefaultAugment = AugmentConfig{
-    MaxRotationDeg: 20,
-    MaxShear: 0.3,
-    NoiseStdDev: 0.1,
+	MaxRotationDeg: 25,
+	MaxShear:       0.35,
+	MaxTranslatePx: 5.0,
+	NoiseStdDev:    0.05,
 }
 
 // Augment returns a new Dataset where every sample has random rotation,
-// shearing, and Gaussian noise applied.
+// shearing, translation, and Gaussian noise applied.
 func Augment(src Dataset, rows, cols int, cfg AugmentConfig) Dataset {
-    if src.Format != "idx" {
-        return src
-    }
+	if src.Format != "idx" {
+		return src
+	}
 	dst := make([]TrainingSample, len(src.Samples))
 	maxRad := cfg.MaxRotationDeg * math.Pi / 180.0
 
@@ -40,8 +42,10 @@ func Augment(src Dataset, rows, cols int, cfg AugmentConfig) Dataset {
 		angle := (rand.Float64()*2 - 1) * maxRad
 		shearX := (rand.Float64()*2 - 1) * cfg.MaxShear
 		shearY := (rand.Float64()*2 - 1) * cfg.MaxShear
+		tx := (rand.Float64()*2 - 1) * cfg.MaxTranslatePx
+		ty := (rand.Float64()*2 - 1) * cfg.MaxTranslatePx
 
-		transformed := transformImage(sample.Input, rows, cols, angle, shearX, shearY)
+		transformed := transformImage(sample.Input, rows, cols, angle, shearX, shearY, tx, ty)
 		noisy := addGaussianNoise(transformed, cfg.NoiseStdDev)
 
 		dst[i] = TrainingSample{
@@ -49,14 +53,13 @@ func Augment(src Dataset, rows, cols int, cfg AugmentConfig) Dataset {
 			Output: outCopy,
 		}
 	}
-    dataset := Dataset{
-        Samples: dst,
-        Format: src.Format,
-    }
-	return dataset
+	return Dataset{
+		Samples: dst,
+		Format:  src.Format,
+	}
 }
 
-func transformImage(img []float64, rows, cols int, angle, shearX, shearY float64) []float64 {
+func transformImage(img []float64, rows, cols int, angle, shearX, shearY, tx, ty float64) []float64 {
 	out := make([]float64, rows*cols)
 
 	cx := float64(cols-1) / 2.0
@@ -65,7 +68,7 @@ func transformImage(img []float64, rows, cols int, angle, shearX, shearY float64
 	cosA := math.Cos(angle)
 	sinA := math.Sin(angle)
 
-	// Forward affine matrix M = Rotation * Shear:
+	// Forward affine linear part M = Rotation * Shear:
 	// [ a  b ]   [ cosA  -sinA ] [   1     shearX ]
 	// [ c  d ] = [ sinA   cosA ] [ shearY    1    ]
 	a := cosA - sinA*shearY
@@ -87,9 +90,11 @@ func transformImage(img []float64, rows, cols int, angle, shearX, shearY float64
 	invD := a * invDet
 
 	for y := range rows {
-		dy := float64(y) - cy
+		// Subtract translation (ty) before applying the inverse rotation/shear
+		dy := float64(y) - cy - ty
 		for x := range cols {
-			dx := float64(x) - cx
+			// Subtract translation (tx) before applying the inverse rotation/shear
+			dx := float64(x) - cx - tx
 
 			srcX := invA*dx + invB*dy + cx
 			srcY := invC*dx + invD*dy + cy

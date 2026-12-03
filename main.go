@@ -12,7 +12,6 @@ import (
 	"github.com/ebitengine/debugui"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
-	_ "github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/examples/resources/fonts"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -67,14 +66,14 @@ func (game *Game)   ToggleTraining() {
     for game.isTraining {
         batch := game.loadedDataset.Subset(game.batchSize).InjectNoise()
         if game.mnistRandom {
-            model.Augment(batch, 28, 28, model.DefaultAugment)
+            batch = model.Augment(batch, 28, 28, model.DefaultAugment)
         }
         game.loadedModel.Train(batch, game.rate)
 
         game.iteration++
         if game.iteration % max(1, len(game.loadedDataset.Samples) / game.batchSize / 5) == 0 {
             loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(500))
-            game.rateL -= 0.075
+            game.rateL -= 0.005 // learning rate decay
             if game.rateL < -5 {
                 game.rateL = -5
             }
@@ -255,6 +254,25 @@ func (game *Game) Update() error {
     }
     if inpututil.IsKeyJustPressed(ebiten.KeyC) {
         game.canvas.Fill(color.Black)
+    }
+    if inpututil.IsKeyJustPressed(ebiten.KeyV) {
+        data := make([]byte, 784 * 4)
+        game.canvas.ReadPixels(data)
+        sample := image2sample(data)
+        dataset := model.Dataset{
+            Samples: []model.TrainingSample{sample},
+            Format: "idx",
+        }
+        dataset = model.Augment(dataset, 28, 28, model.DefaultAugment)
+        sample = dataset.Samples[0]
+        image := make([]byte, 784 * 4)
+        for index, value := range sample.Input {
+            image[index * 4 + 0] = byte(value * 255)
+            image[index * 4 + 1] = byte(value * 255)
+            image[index * 4 + 2] = byte(value * 255)
+            image[index * 4 + 3] = 255
+        }
+        game.canvas.WritePixels(image)
     }
     return nil
 }
