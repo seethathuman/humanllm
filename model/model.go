@@ -31,7 +31,6 @@ type Weight struct {
 type Node struct {
     Bias *Bias
     Layer *Layer
-    Transfer *TransferFunction // transfer function for incoming weights
     IncomingWeights []*Weight
     OutgoingWeights []*Weight
 
@@ -45,6 +44,8 @@ type Layer struct {
     Nodes []*Node
     Incoming *Layer
     Outgoing *Layer
+    // transfer function for incoming weights
+    Transfer *TransferFunction
 }
 
 type Model struct {
@@ -120,7 +121,7 @@ func NewModel(nodeCounts []int, transfers []*TransferFunction) *Model {
     var incomingLayer *Layer
     // Populate Layer
     for layerIndex, nodeCount := range nodeCounts {
-        layer := &Layer{[]*Node{}, incomingLayer, nil}
+        layer := &Layer{[]*Node{}, incomingLayer, nil, transfers[layerIndex]}
         if incomingLayer != nil {
             incomingLayer.Outgoing = layer
         }
@@ -130,7 +131,7 @@ func NewModel(nodeCounts []int, transfers []*TransferFunction) *Model {
             fmt.Printf("Creating Node (%d, %d)\n", layerIndex, nodeIndex)
             bias := &Bias{rand.NormFloat64() * 0.2, 0}
             incoming := []*Weight{}
-            node := &Node{bias, layer, transfers[layerIndex], incoming, []*Weight{}, 0, 0, 0}
+            node := &Node{bias, layer, incoming, []*Weight{}, 0, 0, 0}
             if incomingLayer != nil {
                 // Populate incoming weights
                 for _, incomingNode := range incomingLayer.Nodes {

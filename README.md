@@ -57,7 +57,7 @@ humanllm
 
 ## Benchmarks
 
-batch 100, [100, 100] ELU: ~3.7 Iterations/s 
+mnist: 100 mini-batch, [100, 100], ELU+sigmoid: ~3.7 Iterations/s 
 
 ## why is it so slow and terrible???
 

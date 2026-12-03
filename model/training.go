@@ -20,7 +20,7 @@ func (node *Node) Compute() float64 {
     for _, weight := range node.IncomingWeights {
         node.Input += weight.IncomingNode.Value * weight.Weight
     }
-    node.Value = node.Transfer.Transfer(node.Input)
+    node.Value = node.Layer.Transfer.Transfer(node.Input)
     return node.Value
 }
 
@@ -106,7 +106,7 @@ func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
     // output layer deltas
     for index, node := range model.Layers[len(model.Layers)-1].Nodes {
         costDerivative := LossDerivative(node.Value, sample.Output[index])
-        activationDerivative := node.Transfer.Derivative(node.Input)
+        activationDerivative := node.Layer.Transfer.Derivative(node.Input)
 
         node.Delta = activationDerivative * costDerivative
     }
@@ -118,7 +118,7 @@ func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
             for _, weight := range node.OutgoingWeights {
                 node.Delta += weight.OutgoingNode.Delta * weight.Weight
             }
-            node.Delta *= node.Transfer.Derivative(node.Input)
+            node.Delta *= node.Layer.Transfer.Derivative(node.Input)
         }
     }
 }
