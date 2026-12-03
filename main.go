@@ -74,7 +74,10 @@ func (game *Game)   ToggleTraining() {
         game.iteration++
         if game.iteration % max(1, len(game.loadedDataset.Samples) / game.batchSize / 5) == 0 {
             loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(500))
-            game.rate *= 0.97 // exponetial learn decay
+            game.rateL -= 0.075
+            if game.rateL < -5 {
+                game.rateL = -5
+            }
             if math.IsNaN(float64(loss)) || math.IsInf(loss, 0) {
                 game.isTraining = false
                 log.Println("stopping training: invalid loss!!!")
@@ -89,6 +92,7 @@ func (game *Game)   ToggleTraining() {
 }
 
 func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
+    game.rate = math.Pow(10, game.rateL)
     return game.debugui.Update(
         func(context *debugui.Context) error {
             // update callback, build windows
@@ -108,9 +112,7 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                 image.Rect(900, 0, 1100, 300),
                 func(layout debugui.ContainerLayout) {
                     context.Text(fmt.Sprintf("Learn Rate=%.5f", game.rate))
-                    context.SliderF(&game.rateL, -5, 0, 1e-10, 0).On(func() {
-                        game.rate = math.Pow(10, game.rateL)
-                    })
+                    context.SliderF(&game.rateL, -5, 0, 1e-10, 0)
                     context.Text("Batch size")
                     context.Slider(&game.batchSize, 100, 1000, 1)
                     context.Checkbox(&game.mnistRandom, "Transform images")
