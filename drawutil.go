@@ -44,12 +44,12 @@ func lineGraph(data []float32, screen *ebiten.Image) {
         x := (float32(i) / float32(len(data))) * float32(width)
         y := (1 - (value / high)) * float32(height)
         
+        if i % 5 == 0 {
+             vector.StrokeLine(screen, ox + x, oy, ox + x, float32(height) + oy, 1.5, axisColor, true)
+        }
         vector.StrokeLine(screen, lastX + ox, lastY + oy, x + ox, y + oy, 2, strokeColor, false)
         lastX = x
         lastY = y
-        if i % 5 == 0 {
-             vector.StrokeLine(screen, ox + x, oy, ox + x, float32(height) + oy, 8, axisColor, true)
-        }
     }
 }
 

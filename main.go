@@ -74,7 +74,7 @@ func (game *Game)   ToggleTraining() {
         game.iteration++
         if game.iteration % max(1, len(game.loadedDataset.Samples) / game.batchSize / 5) == 0 {
             loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(500))
-
+            game.rate *= 0.97 // exponetial learn decay
             if math.IsNaN(float64(loss)) || math.IsInf(loss, 0) {
                 game.isTraining = false
                 log.Println("stopping training: invalid loss!!!")
