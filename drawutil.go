@@ -226,7 +226,7 @@ func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten
         }
 
         sort.Slice(indexes, func(i, j int) bool {
-            return results[i] < results[j]
+            return results[indexes[i]] < results[indexes[j]]
         })
 
         for _, index := range indexes {
