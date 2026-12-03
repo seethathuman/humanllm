@@ -56,8 +56,8 @@ type Model struct {
 }
 
 type TransferFunction struct {
-    Transfer func(float64) float64
-    Derivative func(float64) float64
+    Transfer func(*Node)
+    Derivative func(*Node) float64
 }
 
 func (model *Model) SaveModel(path string) error {

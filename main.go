@@ -59,7 +59,7 @@ type Game struct {
     loadedModel *model.Model
 }
 
-func (game *Game) ToggleTraining() {
+func (game *Game)   ToggleTraining() {
     game.isTraining = !game.isTraining
     game.trainTime = time.Now()
     game.iteration = 0
@@ -72,8 +72,8 @@ func (game *Game) ToggleTraining() {
         game.loadedModel.Train(batch, game.rate)
 
         game.iteration++
-        if game.iteration % 500 == 0 {
-            loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(150))
+        if game.iteration % max(1, len(game.loadedDataset.Samples) / game.batchSize / 5) == 0 {
+            loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(500))
 
             if math.IsNaN(float64(loss)) || math.IsInf(loss, 0) {
                 game.isTraining = false
@@ -82,7 +82,7 @@ func (game *Game) ToggleTraining() {
                 game.lossHistory = append(game.lossHistory, float32(loss))
             }
         }
-        if len(game.lossHistory) > 50000 {
+        if len(game.lossHistory) > 5000 {
             game.lossHistory = game.lossHistory[1:]
         }
     }

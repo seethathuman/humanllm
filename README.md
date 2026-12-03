@@ -12,21 +12,23 @@ Machine learning in go, written from scratch
 ### Features
 
 - Noise injection in input layer during training
-- Per-layer activation funcions (model/activation.go)
+- Per-layer activation functions (model/activation.go)
   - Leaky ReLU
   - SiLU
   - Sigmoid
   - ELU
+- L2 normalization
+- Learn rate decay
 
 ### Does not have:
 
 - Sparse layers
-- Normalization
 - Momentum
 - CNN support
 - Memory
-- Threading
-- Performance
+- Threading (kinda)
+- Performance of any kind
+- AI written code
 
 ## GUI
 
@@ -61,4 +63,4 @@ mnist: 100 mini-batch, [100, 100], ELU+sigmoid: ~3.7 Iterations/s
 
 ## why is it so slow and terrible???
 
-humanllm: human's lousy learning machine
+humanllm: seethat**human**'s **L**ousy **L**earning **M**achine

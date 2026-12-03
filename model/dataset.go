@@ -104,7 +104,7 @@ func (dataset Dataset) InjectNoise() Dataset {
 	    copy(injectedOutputs, sample.Output)
         injectedSample := TrainingSample{injectedInputs, injectedOutputs}
 	    for inputIndex, input := range sample.Input {
-	        injectedSample.Input[inputIndex] = input + (rand.NormFloat64() / 10)
+	        injectedSample.Input[inputIndex] = min(max((input + rand.NormFloat64() / 20), 0), 1)
 	    }
 		injectedSet.Samples[index] = injectedSample
 	}

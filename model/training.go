@@ -16,53 +16,57 @@ func (layer *Layer) SetValues(values []float64) {
     }
 }
 
-func (node *Node) Compute() float64 {
+func (node *Node) Compute() {
     // node value = activate(incoming node values * weight + bias)
     node.Input = node.Bias.Bias
     for _, weight := range node.IncomingWeights {
         node.Input += weight.IncomingNode.Value * weight.Weight
     }
-    node.Value = node.Layer.Transfer.Transfer(node.Input)
-    return node.Value
 }
 
-func (layer *Layer) computeAsync(counter *atomic.Int32, wg *sync.WaitGroup, results []float64) {
+func (layer *Layer) computeAsync(counter *atomic.Int32, wg *sync.WaitGroup) {
     defer wg.Done()
     for {
         index := counter.Add(- 1)
-        if index <= 0 { break } // no nodes left
+        if index < 0 { break } // no nodes left
         
         node := layer.Nodes[index]
         node.Input = node.Bias.Bias
         for _, weight := range node.IncomingWeights {
             node.Input += weight.IncomingNode.Value * weight.Weight
         }
-        node.Value = node.Layer.Transfer.Transfer(node.Input)
-        results[index] = node.Value
+        node.Layer.Transfer.Transfer(node)
     }
 }
 
 func (layer *Layer) ComputeAsync() []float64 {
     // compute all nodes for a given layer
-    results := make([]float64, len(layer.Nodes))
-    
     index := atomic.Int32{}
     wg := &sync.WaitGroup{}
     
     index.Store(int32(len(layer.Nodes)))
     wg.Add(16)
     for range 16 {
-        go layer.computeAsync(&index, wg, results)
+        go layer.computeAsync(&index, wg)
     }
     wg.Wait()
+    results := make([]float64, len(layer.Nodes))
+    for index, node := range layer.Nodes {
+        node.Layer.Transfer.Transfer(node)
+        results[index] = node.Value
+    }
     return results
 }
 
 func (layer *Layer) Compute() []float64 {
     // compute all nodes for a given layer
     results := make([]float64, len(layer.Nodes))
+    for _, node := range layer.Nodes {
+        node.Compute()
+    }
     for index, node := range layer.Nodes {
-        results[index] = node.Compute()
+        node.Layer.Transfer.Transfer(node)
+        results[index] = node.Value
     }
     return results
 }
@@ -79,7 +83,7 @@ func (model *Model) Compute(values []float64) []float64 {
             // first layer does not have incoming weights to Compute
             layer.SetValues(values)
         } else {
-            results = layer.ComputeAsync()
+            results = layer.Compute()
         }
     }
     return results
@@ -132,6 +136,14 @@ func (model *Model) ResetGradients() {
     }
 }
 
+func (model *Model) SumWeights() float64{
+    decay := 0.0
+    for _, weight := range model.Weights {
+        decay += weight.Weight * weight.Weight
+    }
+    return decay
+}
+
 // calculate partial derivatives used in backpropogation
 func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
     model.Compute(sample.Input)
@@ -140,7 +152,7 @@ func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
     // output layer deltas
     for index, node := range model.Layers[len(model.Layers)-1].Nodes {
         costDerivative := LossDerivative(node.Value, sample.Output[index])
-        activationDerivative := node.Layer.Transfer.Derivative(node.Input)
+        activationDerivative := node.Layer.Transfer.Derivative(node)
 
         node.Delta = activationDerivative * costDerivative
     }
@@ -152,7 +164,7 @@ func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
             for _, weight := range node.OutgoingWeights {
                 node.Delta += weight.OutgoingNode.Delta * weight.Weight
             }
-            node.Delta *= node.Layer.Transfer.Derivative(node.Input)
+            node.Delta *= node.Layer.Transfer.Derivative(node)
         }
     }
 }
@@ -210,10 +222,12 @@ func (model *Model) CalculateGradientsFD(data Dataset, epsilon float64) {
 // gradient descent
 func (model *Model) ApplyGradients(rate float64) {
     for _, node := range model.Nodes {
+        if node.Layer.Incoming == nil { continue } // skip biases for first layer
         node.Bias.Bias -= Clip(node.Bias.Gradient, 10) * rate
     }
     for _, weight := range model.Weights {
-        weight.Weight -= Clip(weight.Gradient, 10) * rate
+        // add weight decay to reduce overfitting
+        weight.Weight -= (Clip(weight.Gradient, 10) + 5e-3 * weight.Weight) * rate
     }
 }
 

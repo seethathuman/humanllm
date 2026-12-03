@@ -22,23 +22,24 @@ func lineGraph(data []float32, screen *ebiten.Image) {
     height := screen.Bounds().Dy()
     width := screen.Bounds().Dx()
 
-    ox := float32(screen.Bounds().Min.X)
-    oy := float32(screen.Bounds().Min.Y)
-
     screen.Fill(bgColor)
-
-    // x, y axis
-    vector.StrokeLine(screen, ox, oy, ox, float32(height) + oy, 8, axisColor, true)
-    vector.StrokeLine(screen, ox, oy, float32(width) + ox,oy,  8, axisColor, true)
-
+    
     if len(data) < 2 {
         return
     }
+        
+    ox := float32(screen.Bounds().Min.X)
+    oy := float32(screen.Bounds().Min.Y)
+    
+    // x, y axis
+    vector.StrokeLine(screen, ox, oy, ox, float32(height) + oy, 8, axisColor, true)
+    vector.StrokeLine(screen, ox, oy + float32(height), float32(width) + ox,oy + float32(height),  8, axisColor, true)
     
     high := slices.Max(data) / 0.8
     
-    var lastX float32
-    var lastY float32
+    lastX := float32(0)
+    lastY := (1 - (data[0] / high)) * float32(height)
+    
     for i, value := range data {
         x := (float32(i) / float32(len(data))) * float32(width)
         y := (1 - (value / high)) * float32(height)
@@ -46,6 +47,9 @@ func lineGraph(data []float32, screen *ebiten.Image) {
         vector.StrokeLine(screen, lastX + ox, lastY + oy, x + ox, y + oy, 2, strokeColor, false)
         lastX = x
         lastY = y
+        if i % 5 == 0 {
+             vector.StrokeLine(screen, ox + x, oy, ox + x, float32(height) + oy, 8, axisColor, true)
+        }
     }
 }
 
@@ -53,8 +57,8 @@ type visualizer func(model *model.Model, dataset model.Dataset, screen *ebiten.I
 var visualizations []visualizer = []visualizer{visualizeNetwork, visualize2D, visualizeMNIST, visualizeNothing}
 var visualizationNames []string = []string{"Network", "2D", "Drawing", "None"}
 
-var transfers []*model.TransferFunction = []*model.TransferFunction{model.NewLeakyRelu(), model.NewSigmoid(), model.NewSiLU(), model.NewELU()}
-var transferNames []string = []string{"Leaky ReLU", "Sigmoid", "SiLU", "ELU"}
+var transfers []*model.TransferFunction = []*model.TransferFunction{model.NewLeakyRelu(), model.NewSigmoid(), model.NewSiLU(), model.NewELU(), model.NewSoftMax()}
+var transferNames []string = []string{"Leaky ReLU", "Sigmoid", "SiLU", "ELU", "Softmax"}
 
 func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
     // visualize neural network

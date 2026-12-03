@@ -2,30 +2,31 @@ package model
 
 import "math"
 
-func LeakyRelu(value float64) float64 {
-    if value > 0 {
-        return value * 1
+func LeakyRelu(node *Node) {
+    if node.Input > 0 {
+        node.Value = node.Input
+    } else {
+        node.Value = node.Input * 0.1
     }
-    return value * 0.1
 }
 
-func DerivativeLeakyRelu(value float64) float64 {
-    if value > 0 {
+func DerivativeLeakyRelu(node *Node) float64 {
+    if node.Input > 0 {
         return 1
     }
-    return 0.1
+    return  0.1
 }
 
 func NewLeakyRelu() *TransferFunction {
     return &TransferFunction{LeakyRelu, DerivativeLeakyRelu}
 }
 
-func Sigmoid(value float64) float64 {
-	return 1.0 / (1.0 + math.Exp(-value))
+func Sigmoid(node *Node) {
+	node.Value = 1.0 / (1.0 + math.Exp(-node.Input))
 }
 
-func DerivativeSigmoid(value float64) float64 {
-	s := Sigmoid(value)
+func DerivativeSigmoid(node *Node) float64 {
+	s := 1.0 / (1.0 + math.Exp(-node.Input))
 	return s * (1.0 - s)
 }
 
@@ -33,31 +34,55 @@ func NewSigmoid() *TransferFunction {
 	return &TransferFunction{Sigmoid, DerivativeSigmoid}
 }
 
-func SiLU(value float64) float64 {
-	return value * Sigmoid(value)
+func SiLU(node *Node) {
+	node.Value = node.Input * 1.0 / (1.0 + math.Exp(-node.Input))
 }
 
-func DerivativeSiLU(value float64) float64 {
-    s := Sigmoid(value)
-	return s * (1.0 + value*(1.0-s))
+func DerivativeSiLU(node *Node) float64 {
+    s := 1.0 / (1.0 + math.Exp(-node.Input))
+	return s * (1.0 + node.Input*(1.0-s))
 }
 
 func NewSiLU() *TransferFunction {
 	return &TransferFunction{SiLU, DerivativeSiLU}
 }
 
-func ELU(value float64) float64 {
-	if value > 0 {
-        return value
+func ELU(node *Node) {
+	if node.Input > 0 {
+        node.Value = node.Input
+    } else {
+        node.Value = math.Exp(node.Input) - 1
     }
-    return math.Exp(value) - 1
 }
 
-func DerivativeELU(value float64) float64 {
-	if value > 0 {
+func DerivativeELU(node *Node) float64 {
+	if node.Input > 0 {
         return 1
     }
-    return math.Exp(value)
+    return node.Value + 1
+}
+
+func SoftMax(node *Node) {
+    // Find max input for numerical stability
+    maxInput := -math.MaxFloat64
+    for _, other := range node.Layer.Nodes {
+        if other.Input > maxInput {
+            maxInput = other.Input
+        }
+    }
+    sum := 0.0
+    for _, other := range node.Layer.Nodes {
+        sum += math.Exp(other.Input - maxInput)
+    }
+    node.Value = math.Exp(node.Input - maxInput) / sum
+}
+
+func DerivativeSoftMax(node *Node) float64 {
+    return node.Value * (1 - node.Value)
+}
+
+func NewSoftMax() *TransferFunction {
+	return &TransferFunction{SoftMax, DerivativeSoftMax}
 }
 
 func NewELU() *TransferFunction {
