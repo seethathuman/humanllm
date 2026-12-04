@@ -52,12 +52,19 @@ type Model struct {
     Layers []*Layer
     Nodes []*Node
     Weights []*Weight
+    Loss LossFunction
     mutex sync.Mutex
 }
 
 type TransferFunction struct {
     Transfer func(*Node)
     Derivative func(*Node) float64
+    IsJacobian bool
+}
+
+type LossFunction struct {
+    Loss func(actual float64, expected float64) float64
+    Derivative func(actual float64, expected float64) float64
 }
 
 func (model *Model) SaveModel(path string) error {
@@ -115,9 +122,11 @@ func (model *Model) LoadModel(path string) error {
     return nil
 }
 
-func NewModel(nodeCounts []int, transfers []*TransferFunction) *Model {
+func NewModel(nodeCounts []int, transfers []*TransferFunction, loss LossFunction) *Model {
     model := &Model{}
-
+    
+    model.Loss = loss
+    
     var incomingLayer *Layer
     // Populate Layer
     for layerIndex, nodeCount := range nodeCounts {

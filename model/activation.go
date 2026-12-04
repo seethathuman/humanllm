@@ -18,7 +18,7 @@ func DerivativeLeakyRelu(node *Node) float64 {
 }
 
 func NewLeakyRelu() *TransferFunction {
-    return &TransferFunction{LeakyRelu, DerivativeLeakyRelu}
+    return &TransferFunction{LeakyRelu, DerivativeLeakyRelu, false}
 }
 
 func Sigmoid(node *Node) {
@@ -26,12 +26,11 @@ func Sigmoid(node *Node) {
 }
 
 func DerivativeSigmoid(node *Node) float64 {
-	s := 1.0 / (1.0 + math.Exp(-node.Input))
-	return s * (1.0 - s)
+	return node.Value * (1.0 - node.Value)
 }
 
 func NewSigmoid() *TransferFunction {
-	return &TransferFunction{Sigmoid, DerivativeSigmoid}
+	return &TransferFunction{Sigmoid, DerivativeSigmoid, false}
 }
 
 func SiLU(node *Node) {
@@ -44,7 +43,7 @@ func DerivativeSiLU(node *Node) float64 {
 }
 
 func NewSiLU() *TransferFunction {
-	return &TransferFunction{SiLU, DerivativeSiLU}
+	return &TransferFunction{SiLU, DerivativeSiLU, false}
 }
 
 func ELU(node *Node) {
@@ -62,19 +61,21 @@ func DerivativeELU(node *Node) float64 {
     return node.Value + 1
 }
 
+// Takes a layer, and returns a layer of activations (vector function)
 func SoftMax(node *Node) {
     // Find max input for numerical stability
     maxInput := -math.MaxFloat64
     for _, other := range node.Layer.Nodes {
-        if other.Input > maxInput {
-            maxInput = other.Input
-        }
+        maxInput = max(maxInput, other.Input)
     }
     sum := 0.0
     for _, other := range node.Layer.Nodes {
-        sum += math.Exp(other.Input - maxInput)
+        other.Value = math.Exp(other.Input - maxInput)
+        sum += other.Value
     }
-    node.Value = math.Exp(node.Input - maxInput) / sum
+    for _, other := range node.Layer.Nodes {
+        other.Value /= sum
+    }
 }
 
 func DerivativeSoftMax(node *Node) float64 {
@@ -82,11 +83,11 @@ func DerivativeSoftMax(node *Node) float64 {
 }
 
 func NewSoftMax() *TransferFunction {
-	return &TransferFunction{SoftMax, DerivativeSoftMax}
+	return &TransferFunction{SoftMax, DerivativeSoftMax, true}
 }
 
 func NewELU() *TransferFunction {
-	return &TransferFunction{ELU, DerivativeELU}
+	return &TransferFunction{ELU, DerivativeELU, false}
 }
 
 func Clip(value float64, clip float64) float64{

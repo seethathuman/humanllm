@@ -1,11 +1,10 @@
 package model
 
 import (
-	_ "log"
 	"math"
 	"slices"
-	"sync"
-	"sync/atomic"
+	_ "sync"
+	_ "sync/atomic"
 )
 
 // training.go: spicy stuff
@@ -24,49 +23,23 @@ func (node *Node) Compute() {
     }
 }
 
-func (layer *Layer) computeAsync(counter *atomic.Int32, wg *sync.WaitGroup) {
-    defer wg.Done()
-    for {
-        index := counter.Add(- 1)
-        if index < 0 { break } // no nodes left
-        
-        node := layer.Nodes[index]
-        node.Input = node.Bias.Bias
-        for _, weight := range node.IncomingWeights {
-            node.Input += weight.IncomingNode.Value * weight.Weight
-        }
-        node.Layer.Transfer.Transfer(node)
-    }
-}
-
-func (layer *Layer) ComputeAsync() []float64 {
-    // compute all nodes for a given layer
-    index := atomic.Int32{}
-    wg := &sync.WaitGroup{}
-    
-    index.Store(int32(len(layer.Nodes)))
-    wg.Add(16)
-    for range 16 {
-        go layer.computeAsync(&index, wg)
-    }
-    wg.Wait()
-    results := make([]float64, len(layer.Nodes))
-    for index, node := range layer.Nodes {
-        node.Layer.Transfer.Transfer(node)
-        results[index] = node.Value
-    }
-    return results
-}
-
 func (layer *Layer) Compute() []float64 {
     // compute all nodes for a given layer
     results := make([]float64, len(layer.Nodes))
     for _, node := range layer.Nodes {
         node.Compute()
     }
-    for index, node := range layer.Nodes {
-        node.Layer.Transfer.Transfer(node)
-        results[index] = node.Value
+    if layer.Transfer.IsJacobian {
+        // vector loss function: evaluate whole layer
+        layer.Transfer.Transfer(layer.Nodes[0])
+        for index, node := range layer.Nodes {
+            results[index] = node.Value
+        }
+    } else {
+        for index, node := range layer.Nodes {
+            node.Layer.Transfer.Transfer(node)
+            results[index] = node.Value
+        }
     }
     return results
 }
@@ -89,25 +62,13 @@ func (model *Model) Compute(values []float64) []float64 {
     return results
 }
 
-/* |  ||
-   || |_ */
-func Loss(actual float64, expected float64) float64 {
-    // square the difference to penalize big errors
-    diff := actual - expected
-    return diff * diff
-}
-
-func LossDerivative(actual float64, expected float64) float64 {
-    return 2 * (actual - expected)
-}
-
 func (model *Model) SampleLoss(sample TrainingSample) float64 {
     if len(sample.Input) != len(model.Layers[0].Nodes) { return math.NaN() }
     if len(sample.Output) != len(model.Layers[len(model.Layers)-1].Nodes) { return math.Inf(1) }
     result := model.Compute(sample.Input)
     loss := 0.0
     for index, value := range result {
-        loss += Loss(value, sample.Output[index])
+        loss += model.Loss.Loss(value, sample.Output[index])
     }
     return loss
 }
@@ -149,13 +110,29 @@ func (model *Model) SampleCalculateDeltas(sample TrainingSample) {
     model.Compute(sample.Input)
     model.mutex.Lock()
     defer model.mutex.Unlock()
+    
     // output layer deltas
-    for index, node := range model.Layers[len(model.Layers)-1].Nodes {
-        costDerivative := LossDerivative(node.Value, sample.Output[index])
-        activationDerivative := node.Layer.Transfer.Derivative(node)
-
-        node.Delta = activationDerivative * costDerivative
-    }
+    outputLayer := model.Layers[len(model.Layers)-1]
+    
+    if outputLayer.Transfer.IsJacobian {
+        // special case: the softmax function requires extra math
+        dot := 0.0
+        for index, node := range outputLayer.Nodes {
+           node.Delta = model.Loss.Derivative(node.Value, sample.Output[index])
+           dot += node.Delta * node.Value
+        }
+        for _, node := range outputLayer.Nodes {
+            node.Delta = node.Value * (node.Delta - dot)
+        }
+    } else {
+        for index, node := range outputLayer.Nodes {
+            costDerivative := model.Loss.Derivative(node.Value, sample.Output[index])
+            activationDerivative := node.Layer.Transfer.Derivative(node)
+    
+            node.Delta = activationDerivative * costDerivative
+        }
+    } 
+    
     // hidden layers: propogate deltas backwards
     for _, layer := range slices.Backward(model.Layers[1:len(model.Layers)-1]) {
         for _, node := range layer.Nodes {
@@ -227,7 +204,7 @@ func (model *Model) ApplyGradients(rate float64) {
     }
     for _, weight := range model.Weights {
         // add weight decay to reduce overfitting
-        weight.Weight -= (Clip(weight.Gradient, 10) + 1e-3 * weight.Weight) * rate
+        weight.Weight -= (Clip(weight.Gradient, 10) + 1e-4 * weight.Weight) * rate
     }
 }
 

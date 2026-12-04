@@ -19,6 +19,7 @@ Machine learning in go, written from scratch
   - ELU
 - L2 normalization
 - Learn rate decay
+- Different loss functions
 
 ### Does not have:
 
@@ -28,7 +29,7 @@ Machine learning in go, written from scratch
 - Memory
 - Threading (kinda)
 - Performance of any kind
-- AI written code
+- ~~AI written code~~
 
 ## GUI
 

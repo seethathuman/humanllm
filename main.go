@@ -52,6 +52,8 @@ type Game struct {
     transfers []*model.TransferFunction
     transferIdx []int
 
+    lossesIdx int
+    
     modelPath string
     datasetPath string
     loadedDataset model.Dataset
@@ -73,7 +75,7 @@ func (game *Game)   ToggleTraining() {
         game.iteration++
         if game.iteration % max(1, len(game.loadedDataset.Samples) / game.batchSize / 5) == 0 {
             loss := game.loadedModel.DatasetLoss(game.loadedDataset.Subset(500))
-            game.rateL -= 0.005 // learning rate decay
+            game.rateL -= 0.002 // learning rate decay
             if game.rateL < -5 {
                 game.rateL = -5
             }
@@ -99,30 +101,54 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                 "Report Card",
                 image.Rect(450, 0, 900, 100),
                 func(layout debugui.ContainerLayout) {
-                    context.DrawOnlyWidget(func(screen *ebiten.Image) {
-                        lineGraph(game.lossHistory, screen)
-                    })
-                    context.Text(fmt.Sprintf(
-                        "Loss ≈ %.4f",
-                        game.lossHistory[len(game.lossHistory)-1]))
+                    if len(game.lossHistory) > 0 {
+                        context.DrawOnlyWidget(func(screen *ebiten.Image) {
+                            lineGraph(game.lossHistory, screen)
+                        })
+                        context.Text(fmt.Sprintf(
+                            "Loss ≈ %.4f",
+                            game.lossHistory[len(game.lossHistory)-1]))
+                    }
                 })
             context.Window(
                 "Gym",
                 image.Rect(900, 0, 1100, 300),
                 func(layout debugui.ContainerLayout) {
-                    context.Text(fmt.Sprintf("Learn Rate=%.5f", game.rate))
-                    context.SliderF(&game.rateL, -5, 0, 1e-10, 0)
-                    context.Text("Batch size")
-                    context.Slider(&game.batchSize, 100, 1000, 1)
-                    context.Checkbox(&game.mnistRandom, "Transform images")
-                    var text string
-                    if !game.isTraining {
+                    context.Header("Train", true, func() {
+                        context.Text(fmt.Sprintf("Learn Rate=%.5f", game.rate))
+                        context.SliderF(&game.rateL, -5, 0, 1e-10, 0)
+                        context.Text("Batch size")
+                        context.Slider(&game.batchSize, 100, 1000, 1)
+                        context.Checkbox(&game.mnistRandom, "Transform images")
+                        var text string
+                        if !game.isTraining {
+                            text = "Start Training!!!"
+                        } else {
+                            context.Text(fmt.Sprintf(
+                                "training...\nit.%d\n%.2f/s\n%.0fs",
+                                game.iteration,
+                                float64(game.iteration) / time.Now().Sub(game.trainTime).Seconds(),
+                                time.Now().Sub(game.trainTime).Seconds()))
+                            text = "STOP (˶°ㅁ°) !!"
+                        }
+                        button := context.Button(text)
+                        button.On(func() { go game.ToggleTraining() })
+                    })
+                    context.Header("Model", true, func() {
+                        context.Dropdown(&game.lossesIdx, lossNames).On(func() {
+                            // if loss is CCE, use softmax
+                            if game.lossesIdx == 1 {
+                                game.transferIdx[len(game.layers)-1] = 4
+                            }
+                        })
                         context.Text("Layers")
                         layers := context.Slider(&game.layerCount, 2, 6, 1)
                         layers.On(func() {
+                            // add a layer
                             for len(game.layers) < game.layerCount {
                                 game.layers = append(game.layers, 2)
-                                game.transferIdx = append(game.transferIdx, 1)}
+                                game.transferIdx = append(game.transferIdx, 0)}
+                            // remove a layer
                             for len(game.layers) > game.layerCount {
                                 game.layers = game.layers[:len(game.layers)-1]
                                 game.transferIdx = game.transferIdx[:len(game.transferIdx)-1]}
@@ -131,25 +157,14 @@ func (game *Game) UpdateConfig() (debugui.InputCapturingState, error) {
                             context.Dropdown(&game.transferIdx[i], transferNames)
                             context.NumberField(&game.layers[i], 1)
                         })
-                        create := context.Button("Create Model")
-                        create.On(func() {
+                        context.Button("Create Model").On(func() {
                             game.transfers = make([]*model.TransferFunction, 0)
                             for _, transfer := range game.transferIdx {
                                 game.transfers = append(game.transfers, transfers[transfer])
                             }
-                            game.loadedModel = model.NewModel(game.layers, game.transfers)
+                            game.loadedModel = model.NewModel(game.layers, game.transfers, *losses[game.lossesIdx])
                         })
-                        text = "Start Training!!!"
-                    } else {
-                        context.Text(fmt.Sprintf(
-                            "training...\nit.%d\n%.2f/s\n%.0fs",
-                            game.iteration,
-                            float64(game.iteration) / time.Now().Sub(game.trainTime).Seconds(),
-                            time.Now().Sub(game.trainTime).Seconds()))
-                        text = "STOP (˶°ㅁ°) !!"
-                    }
-                    button := context.Button(text)
-                    button.On(func() { go game.ToggleTraining() })
+                    })
                 })
             context.Window(
                 "Visualize",
@@ -318,18 +333,19 @@ func main() {
 
     game.mnistRandom = true
 
-    game.lossHistory = make([]float32, 1)
+    game.lossHistory = make([]float32, 0)
     game.rateL = -4
     game.rate = math.Pow(10, game.rateL)
 
     game.layers = []int{2,2,2}
     game.transferIdx = []int{2,2,1}
-
+    game.lossesIdx = 0
+    
     game.transfers = []*model.TransferFunction{model.NewSiLU(), model.NewSiLU(), model.NewSigmoid()}
     game.layerCount = len(game.layers)
 
     game.datasetPath = "dataset-samples/mnist.train.idx"
-    game.loadedModel = model.NewModel(game.layers, game.transfers)
+    game.loadedModel = model.NewModel(game.layers, game.transfers, *losses[game.lossesIdx])
     game.loadedDataset, err = model.NewDataset(game.datasetPath)
 
     game.modelPath = "model.hlm"

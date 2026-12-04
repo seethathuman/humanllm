@@ -60,6 +60,9 @@ var visualizationNames []string = []string{"Network", "2D", "Drawing", "None"}
 var transfers []*model.TransferFunction = []*model.TransferFunction{model.NewLeakyRelu(), model.NewSigmoid(), model.NewSiLU(), model.NewELU(), model.NewSoftMax()}
 var transferNames []string = []string{"Leaky ReLU", "Sigmoid", "SiLU", "ELU", "Softmax"}
 
+var lossNames []string = []string{"Squared Loss", "CCE Loss"}
+var losses []*model.LossFunction = []*model.LossFunction{model.NewSquaredLoss(), model.NewCategoricalCrossEntropyLoss()}
+
 func visualizeNetwork(model *model.Model, dataset model.Dataset, screen *ebiten.Image, game *Game) {
     // visualize neural network
     nodeColor := color.RGBA{80, 100, 148, 255}
@@ -236,7 +239,7 @@ func debugDisplayChoices(image *ebiten.Image, model *model.Model, screen *ebiten
         slices.Reverse(indexes)
         
         for idx, index := range indexes {
-            scale := 0.2 + results[index] * 0.8
+            scale := 0.3 + results[index] * 0.8
             op := &text.DrawOptions{}
             op.GeoM.Scale(scale, scale)
             op.GeoM.Translate(550, float64((500 / choices) * idx + 50))
