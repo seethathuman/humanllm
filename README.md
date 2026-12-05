@@ -65,9 +65,12 @@ a boilerplate model in the Gym tab, then load the model in the Visualize tab.
 
 - mnist_ELU100,sigmoid.hlm
   - 784 input nodes, 100 nodes (ELU), 10 output nodes (sigmoid)
+- mnist_ELU100,softmax.hlm
+  - 784 input nodes, 100 nodes (ELU), 10 output nodes (softmax)
 - mnist_SiLU100,softmax.hlm
   - 784 input nodes, 100 nodes (SiLU), 10 output nodes (softmax)
-
+- mnist_200,50,SiLU,ELU,softmax.hlm
+  - 784 input nodes, 200 nodes (SiLU), 50 nodes (ELU), 10 output nodes (softmax)
 
 ## Benchmarks
 
