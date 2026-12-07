@@ -20,12 +20,12 @@ type AugmentConfig struct {
 }
 
 var DefaultAugment = AugmentConfig{
-	MaxRotationDeg: 15,
-	MaxShear:       0.2,
+	MaxRotationDeg: 20,
+	MaxShear:       0.3,
 	MaxTranslatePx: 5.0,
-	MinScale:       0.6,
-	MaxScale:       1.5,
-	NoiseStdDev:    0.035,
+	MinScale:       0.5,
+	MaxScale:       1.2,
+	NoiseStdDev:    0.02,
 }
 
 // Augment returns a new Dataset where every sample has random rotation,
